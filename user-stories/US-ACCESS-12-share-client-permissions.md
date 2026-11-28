@@ -7,7 +7,7 @@ As a client application using team-aware controls, I want to send effective memb
 **Entry:** Host controller calls `accessControl.buildClientMembership(membership)`.
 **Documentation:** [client.md](../docs/guide/client.md)
 **Source:** [src/client_membership.ts](../src/client_membership.ts)
-**Coverage:** [`tests/payload.spec.ts`](../tests/payload.spec.ts)
+**Coverage:** [`tests/client_membership.spec.ts`](../tests/client_membership.spec.ts)
 
 ## Acceptance criteria
 
