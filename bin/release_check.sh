@@ -10,6 +10,8 @@ KIT_NAME='@kevinjohn/adonisjs-account-kit'
 KIT=$(node -p "(require('./package.json').devDependencies || {})['$KIT_NAME'] || ''")
 PEER=$(node -p "(require('./package.json').peerDependencies || {})['$KIT_NAME'] || ''")
 if [ -n "$KIT$PEER" ]; then
+  [[ "$PEER" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || {
+    echo "Account Kit peer dependency ($PEER) must be an exact version (X.Y.Z)" >&2; exit 1; }
   RELEASE="https://github.com/Kevinjohn/oss-adonisjs-account-kit/releases/download/v$PEER/kevinjohn-adonisjs-account-kit-$PEER.tgz"
   [ "$KIT" = "$RELEASE" ] || {
     echo "Account Kit dev dependency ($KIT) is not the v$PEER release tarball the peer declares" >&2; exit 1; }
