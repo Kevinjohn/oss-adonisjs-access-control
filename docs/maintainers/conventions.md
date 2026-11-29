@@ -16,9 +16,9 @@ Releases are distributed as GitHub prereleases with a packed tarball. The manual
 builds and packs the package, and creates release notes with an install command and SHA-256 digest. See
 [releasing](releasing.md) for the procedure and local dry-run command.
 
-Account Kit is a required peer with a caret range. The dev dependency and the example consumer
-install the exact release at the range floor. Update the URL, version and peer range together.
-`bin/release_check.sh` checks that the dev dependency points to the release archive at that floor.
+Account Kit is pinned to its supported release. The dev dependency and the example consumer
+install that release archive. Update the URL and peer version together. `bin/release_check.sh`
+checks that the dev dependency points to the archive matching the peer version.
 
 The archive's optional Assembler peer describes the configure-time source transformer.
 Runtime imports and services do not require Assembler. Its floor is `^8.0.0`, the oldest 8.x the

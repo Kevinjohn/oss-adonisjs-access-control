@@ -264,7 +264,7 @@ changelog, packs, and publishes the prerelease with the SHA-256.
 | `@adonisjs/bouncer`               | `^4.0.0`                                    | no       |
 | `@adonisjs/auth`                  | `^10.0.0`                                   | no       |
 | `luxon`                           | `^3.4.4` (the Luxon peer of Lucid `22.4.2`) | no       |
-| `@kevinjohn/adonisjs-account-kit` | `^0.11.0`                                   | no       |
+| `@kevinjohn/adonisjs-account-kit` | `0.11.0`                                    | no       |
 | `typescript`                      | `^5.9.3 \|\| ^6.0.3`                        | yes      |
 
 ### 1.13 Template manifest
@@ -1078,7 +1078,7 @@ Checks, each reported with a count and up to 20 sample ids (ids only, never name
    owner.
 5. Memberships whose `scope_id` or `user_id` has no matching row (possible only if the app's foreign
    keys are missing).
-6. The installed Account Kit version matches the package's caret peer range.
+6. The installed Account Kit version matches the package's exact peer version.
 7. The membership table has a unique scope/user pair and separate restrictive foreign keys to
    the configured scope and user tables. These checks apply to the entire table when `--scope`
    is given. A missing structural guarantee reports a count of 1 and no sample ids.
@@ -1109,8 +1109,8 @@ prints `{ checks: [{ name, ok, count, sampleIds }] }`. No writes, no locks.
 - Public API for this purpose: exports and their signatures, config keys, permission-key format,
   error codes, `MembershipChange` types, client membership summary shape, migration stub names and columns,
   `configure` flags, doctor exit codes and JSON shape.
-- Account Kit upgrades that change the peer range floor require a package release. Update the peer
-  range and the dev-dependency archive URL, version and checksum together (1.11).
+- Account Kit upgrades that change the exact peer version require a package release. Update the peer
+  version and the dev-dependency archive URL, version and checksum together (1.11).
 
 ### 17.5 Unsupported after install
 

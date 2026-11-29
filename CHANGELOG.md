@@ -6,7 +6,7 @@
 
 - `node ace configure` writes `config/access_control.ts` with `defineConfig`, and the docs use it.
   `defineAccessControl` remains a supported alias, so existing config files need no change.
-- Require Account Kit `^0.11.0`. The doctor accepts compatible `0.11.x` patch releases.
+- Require exactly Account Kit `0.11.0`.
   Start shared write transactions with Account Kit's `TransactionManager.run`. SQLite membership
   writes require the writer lock acquired by the manager or Account Kit hooks.
 - Invitation authorization checks Account Admission when its provider is registered. Import
