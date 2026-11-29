@@ -2,6 +2,7 @@
 import type { Database } from '@adonisjs/lucid/database'
 import type { QueryClientContract } from '@adonisjs/lucid/types/database'
 import { InvalidArgumentsException } from '@adonisjs/core/exceptions'
+import { DateTime } from 'luxon'
 import type { AccessControl } from './define.ts'
 import {
   E_ACCESS_CONTROL_ALREADY_MEMBER,
@@ -214,7 +215,7 @@ export class MembershipService<Role extends string = string> {
     trx: Trx,
     { scopeId, userId, role }: { scopeId: ScopeKey; userId: UserKey; role: string }
   ): Promise<Membership> {
-    const now = this.#runner.sqlTimestamp(trx)
+    const now = this.#runner.sqlTimestamp(trx, DateTime.utc())
     await trx.table(this.#table).insert({
       scope_id: scopeId,
       user_id: userId,
@@ -237,7 +238,7 @@ export class MembershipService<Role extends string = string> {
     await trx
       .from(this.#table)
       .where({ scope_id: scopeId, user_id: userId })
-      .update({ ...patch, updated_at: this.#runner.sqlTimestamp(trx) })
+      .update({ ...patch, updated_at: this.#runner.sqlTimestamp(trx, DateTime.utc()) })
     return (await this.#read(trx, scopeId, userId))!
   }
 

@@ -170,11 +170,19 @@ export class AccessControl<
    *
    * @example
    * ```ts
+   * import {
+   *   readTimestamp,
+   *   sqlTimestamp,
+   *   TransactionManager,
+   * } from '@kevinjohn/adonisjs-account-kit/transaction'
+   * import { DateTime } from 'luxon'
+   *
+   * const transactions = new TransactionManager(db)
    * access.attach(db, {
    *   source: 'account-kit',
-   *   transaction,
-   *   lockRow,
-   *   sqlTimestamp,
+   *   transaction: (_db, callback) => transactions.run(callback),
+   *   lockRow: transactions.lockRow.bind(transactions),
+   *   sqlTimestamp: (client, at = DateTime.utc()) => sqlTimestamp(client, at),
    *   readTimestamp,
    * })
    * ```

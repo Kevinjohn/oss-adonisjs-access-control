@@ -3,7 +3,7 @@ import { AccountKit, defineConfig } from '@kevinjohn/adonisjs-account-kit'
 import type { AccountUser, UsersAdapter } from '@kevinjohn/adonisjs-account-kit'
 import { DateTime } from 'luxon'
 import { accessControlKitCallbacks } from '../src/account_kit/main.ts'
-import { loadRunner } from '../src/kit_transaction.ts'
+import { createKitRunner } from '../src/kit_transaction.ts'
 import { bootTestApp } from './helpers/app.ts'
 import { testEngine } from './helpers/database.ts'
 import { codeOf } from './helpers/fixture.ts'
@@ -50,7 +50,7 @@ test('Kit accepts canonical batches in stored scope order and rolls back a late 
       table.unique(['email', 'scope'])
     })
     const access = await booted.app.container.make('access_control.manager')
-    const runner = await loadRunner()
+    const runner = createKitRunner(db)
     const locks: string[] = []
     access.attach(db, {
       ...runner,
@@ -124,21 +124,22 @@ test('Kit accepts canonical batches in stored scope order and rolls back a late 
     }
     const callbacks = accessControlKitCallbacks()
     const sequence: string[] = []
+    const config = defineConfig({
+      users,
+      usersTable: booted.names.users,
+      enabled: ['invitations'],
+      limiterSecret: 'test-secret-that-is-at-least-thirty-two-bytes',
+      registration: { availability: 'closed' },
+      authorize: callbacks.authorize,
+      urls: { invitation: (token) => `https://example.test/invite/${token}` },
+      notify: { invitationProvision: async () => {} },
+      async onInvitationAccepted(user, invitation, trx) {
+        sequence.push(invitation.scope!)
+        await callbacks.onInvitationAccepted(user, invitation, trx)
+      },
+    })
     const kit = new AccountKit({
-      config: defineConfig({
-        users,
-        usersTable: booted.names.users,
-        enabled: ['invitations'],
-        limiterSecret: 'test-secret-that-is-at-least-thirty-two-bytes',
-        registration: { availability: 'closed' },
-        authorize: callbacks.authorize,
-        urls: { invitation: (token) => `https://example.test/invite/${token}` },
-        notify: { invitationProvision: async () => {} },
-        async onInvitationAccepted(user, invitation, trx) {
-          sequence.push(invitation.scope!)
-          await callbacks.onInvitationAccepted(user, invitation, trx)
-        },
-      }),
+      config: await config.resolver(booted.app),
       db,
       limiter: {} as never,
     })

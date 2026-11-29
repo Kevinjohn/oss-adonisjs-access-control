@@ -128,7 +128,8 @@ test.group('Account Kit callbacks wired in config/account_kit.ts', () => {
   test('the kit config carries the package callbacks and they answer from the memberships table', async ({
     assert,
   }) => {
-    const { default: kitConfig } = await import('#config/account_kit')
+    const { default: config } = await import('#config/account_kit')
+    const kitConfig = await config.resolver(app)
     const [team] = await db
       .table('teams')
       .returning('id')
@@ -155,23 +156,28 @@ test.group('Account Kit callbacks wired in config/account_kit.ts', () => {
 test.group('Scoped invitations through Account Kit', () => {
   /** The consumer's kit with deliveries captured instead of thrown, and no credential policy. */
   async function kitCapturingLinks() {
-    const { AccountKit } = await import('@kevinjohn/adonisjs-account-kit')
-    const { default: kitConfig } = await import('#config/account_kit')
+    const { AccountKit, defineConfig } = await import('@kevinjohn/adonisjs-account-kit')
+    const { createAccountKitConfig } = await import('#config/account_kit')
+    const kitConfig = createAccountKitConfig()
     const links: string[] = []
     const capture = async (_target: unknown, link: string) => {
       links.push(link)
     }
-    const config = {
+    const config = defineConfig({
       ...kitConfig,
-      enabled: [...kitConfig.enabled, 'invitations'],
+      enabled: [...kitConfig.enabled!, 'invitations'],
       notify: {
         ...kitConfig.notify,
         invitationProvision: capture,
         accountActivationProvision: capture,
       },
       onCredentialsChangedTransaction: async () => {},
-    } as unknown as typeof kitConfig
-    const kit = new AccountKit({ config, db, limiter: await app.container.make('limiter.manager') })
+    })
+    const kit = new AccountKit({
+      config: await config.resolver(app),
+      db,
+      limiter: await app.container.make('limiter.manager'),
+    })
     const lastToken = () => decodeURIComponent(new URL(links.at(-1)!).pathname.split('/').at(-1)!)
     return { kit, lastToken }
   }

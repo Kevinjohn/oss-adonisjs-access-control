@@ -1,4 +1,5 @@
 import { test } from '@japa/runner'
+import { DateTime } from 'luxon'
 import { testEngine } from './helpers/database.ts'
 import { membershipFixture } from './helpers/fixture.ts'
 import { sqlTimestamp } from '../src/kit_transaction.ts'
@@ -35,7 +36,7 @@ if (testEngine === 'sqlite') {
       await f.memberships.createFirstMember({ scopeId, userId: owner })
       await f.memberships.createFirstMember({ scopeId: otherScopeId, userId: other })
       const addDuplicate = async () => {
-        const timestamp = sqlTimestamp(f.db)
+        const timestamp = sqlTimestamp(f.db, DateTime.utc())
         return f.db.table(f.names.memberships).insert({
           scope_id: scopeId,
           user_id: incoming,

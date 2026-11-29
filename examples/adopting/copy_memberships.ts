@@ -3,13 +3,14 @@ import { BaseSchema } from '@adonisjs/lucid/schema'
 import type { Database } from '@adonisjs/lucid/database'
 import type { QueryClientContract } from '@adonisjs/lucid/types/database'
 import { sqlTimestamp } from '@kevinjohn/adonisjs-account-kit/transaction'
+import { DateTime } from 'luxon'
 
 export async function copyMemberships(
   db: Database | QueryClientContract,
   source: string,
   destination: string
 ) {
-  const now = sqlTimestamp(db)
+  const now = sqlTimestamp(db, DateTime.utc())
   const old = await db.from(source).select('team_id', 'user_id', 'role', 'disabled')
   for (const row of old) {
     await db.table(destination).insert({

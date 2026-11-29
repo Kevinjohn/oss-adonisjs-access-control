@@ -21,20 +21,20 @@ policies).
 
 ## Install
 
-Access Control requires Node.js 24+, AdonisJS 7 and Account Kit 0.8.0 (`^0.8.0` peer range), the release with
-the `./transaction` export, scoped invitations and `ctx.auth.user` left set by its middleware.
+Access Control requires Node.js 24+, AdonisJS 7 and Account Kit `^0.11.0`. It uses
+Account Kit's transaction manager and scoped invitation hooks.
 For a registry-published package, `node ace add @kevinjohn/adonisjs-access-control --package-manager=pnpm`
 would install and configure it. Access Control ships as a GitHub release archive, and Ace uses
 the add argument as the module name for its configure step. Install the archive with pnpm, then
 configure it by package name.
 
 ```sh
-pnpm add https://github.com/Kevinjohn/oss-adonisjs-access-control/releases/download/v0.4.1/kevinjohn-adonisjs-access-control-0.4.1.tgz
+pnpm add https://github.com/Kevinjohn/oss-adonisjs-access-control/releases/download/v0.5.0/kevinjohn-adonisjs-access-control-0.5.0.tgz
 node ace configure @kevinjohn/adonisjs-access-control --scope-table=teams
 ```
 
-The release asset is `kevinjohn-adonisjs-access-control-0.4.1.tgz`; verify it against the SHA-256
-in the [release notes](https://github.com/Kevinjohn/oss-adonisjs-access-control/releases/tag/v0.4.1).
+The release asset is `kevinjohn-adonisjs-access-control-0.5.0.tgz`; verify it against the SHA-256
+in the [release notes](https://github.com/Kevinjohn/oss-adonisjs-access-control/releases/tag/v0.5.0).
 
 ## What configure changes
 
@@ -69,14 +69,14 @@ export default defineConfig({
 // runs before `scope`; `middleware.auth()` alone skips those checks.
 router
   .put('/teams/:scopeId/projects/:id', [ProjectsController, 'update'])
-  .use([kitAccount, middleware.scope()])
+  .use([kitAccount.handle.bind(kitAccount), middleware.scope()])
 // in the controller
 await bouncer.authorize('project:write')
 ```
 
-`kitAccount` is the kit's `managedAccountMiddleware` (or `admissionMiddleware`) built once in
-`start/routes.ts`; the [Bouncer guide](docs/guide/bouncer.md) shows it. Build the request's
-Bouncer from `#config/access_control`, not from `services/main`, so permission keys are typed.
+`kitAccount` is Account Kit's `ManagedAccountMiddleware` built in `start/routes.ts`. The
+[Bouncer guide](docs/guide/bouncer.md) shows the middleware setup, including Account Admission.
+Build the request's Bouncer from `#config/access_control` for typed permission keys.
 
 The [getting started guide](docs/guide/getting-started.md) walks from install to this route and
 the first member; the [setup guide](docs/guide/setup.md) covers the two manual steps (the Bouncer

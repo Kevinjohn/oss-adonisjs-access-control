@@ -139,7 +139,7 @@ two writers never wait on each other in a cycle. On SQLite the package shares Ac
 Pass your own `trx` to run a membership change inside a larger transaction; the package then
 locks and writes through it and leaves commit and rollback to you. Three rules keep that safe:
 
-- Start `trx` with the kit's runner, `transaction(db, callback)` from
+- Start `trx` with the kit's runner, `TransactionManager.run(callback)` from
   `@kevinjohn/adonisjs-account-kit/transaction`, not with `db.transaction()`. The runner sets the
   isolation level and SQLite's shared lock row; under MySQL's default repeatable read a plain
   Lucid transaction keeps reading the snapshot it started with, so two concurrent ownership
@@ -163,9 +163,11 @@ locks and writes through it and leaves commit and rollback to you. Three rules k
 
 ```ts
 import db from '@adonisjs/lucid/services/db'
-import { transaction } from '@kevinjohn/adonisjs-account-kit/transaction'
+import { TransactionManager } from '@kevinjohn/adonisjs-account-kit/transaction'
 
-await transaction(db, async (trx) => {
+const transactions = new TransactionManager(db)
+
+await transactions.run(async (trx) => {
   await accessControl.memberships.transferOwnership({ actor, scopeId, toUserId, trx })
   await Project.query({ client: trx }).where('team_id', scopeId).update({ owner_id: toUserId })
 })

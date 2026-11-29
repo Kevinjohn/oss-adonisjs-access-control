@@ -11,9 +11,10 @@ Kit's own middleware, never globally:
 ```ts
 import app from '@adonisjs/core/services/app'
 import { AccountKit } from '@kevinjohn/adonisjs-account-kit'
-import { createManagedGuard, managedAccountMiddleware } from '@kevinjohn/adonisjs-account-kit/http'
+import { createManagedGuard } from '@kevinjohn/adonisjs-account-kit/http'
+import ManagedAccountMiddleware from '@kevinjohn/adonisjs-account-kit/middleware/managed_account'
 
-const kitAccount = managedAccountMiddleware({
+const kitAccount = new ManagedAccountMiddleware({
   kit: () => app.container.make(AccountKit),
   guard: createManagedGuard({ strategy: 'session', name: 'web', loadUser: async () => User }),
   active: true,
@@ -23,14 +24,14 @@ router
   .group(() => {
     router.get('/teams/:scopeId/projects', [ProjectsController, 'index'])
   })
-  .use([kitAccount, middleware.scope()])
+  .use([kitAccount.handle.bind(kitAccount), middleware.scope()])
 ```
 
-The kit's `managedAccountMiddleware` (or `admissionMiddleware` when admission is enabled)
-authenticates through your guard and refuses a session whose credential revision is stale, so a
-password change or a sign-out everywhere ends access at once; `active: true` also requires an
-active, verified account. `middleware.auth()` alone skips those checks: a revoked session would
-still reach the scope middleware and the Bouncer abilities.
+Account Kit's `ManagedAccountMiddleware` authenticates through your guard and refuses a session
+whose credential revision is stale. A password change or a sign-out everywhere ends access at once.
+Set `active: true` to require an active, verified account. If your app uses Account Admission,
+put its middleware before `scope` to check admission as well. Register it from
+`@kevinjohn/adonisjs-account-admission/middleware/admission`.
 
 The middleware reads the user from `ctx.auth.user`, takes the scope from `ctx.params.scopeId` and
 loads an active membership with `memberships.findActive`, without locking. It sets

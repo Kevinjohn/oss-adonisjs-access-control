@@ -73,15 +73,15 @@ const kitCallbacks = accessControlKitCallbacks({
 
 ## Admission
 
-When the kit's admission module is registered, every `authorize` callback also asks
+When the Account Admission provider is registered, every `authorize` callback also asks
 `AccountAdmission.isAdmitted(actor.id, trx)` and refuses an actor who is not admitted. Pass
 `admission: false` to skip that check. Without the admission provider nothing is asked.
 
-With admission evidence enabled, compose the kit's helper around the package callback so the
+With admission evidence enabled, compose Account Admission's helper around the package callback so the
 evidence row and the membership are written in one transaction:
 
 ```ts
-import { withInvitationEvidence } from '@kevinjohn/adonisjs-account-kit/admission'
+import { withInvitationEvidence } from '@kevinjohn/adonisjs-account-admission'
 
 onInvitationAccepted: withInvitationEvidence(kitCallbacks.onInvitationAccepted)
 ```

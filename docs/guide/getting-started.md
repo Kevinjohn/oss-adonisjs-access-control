@@ -9,14 +9,14 @@ shows these roles and team routes in a bearer-token app.
 ## Before you start
 
 - Node.js 24 and AdonisJS 7 with Lucid and Bouncer installed.
-- Account Kit 0.8.0 configured: `config/account_kit.ts` exists and the kit's migrations have run,
+- Account Kit 0.11.0 configured: `config/account_kit.ts` exists and the kit's migrations have run,
   including its `account_transaction_lock` table.
 - A users table and a `teams` table, each with an `increments()` primary key.
 
 ## 1. Install and configure
 
 ```sh
-pnpm add https://github.com/Kevinjohn/oss-adonisjs-access-control/releases/download/v0.4.1/kevinjohn-adonisjs-access-control-0.4.1.tgz
+pnpm add https://github.com/Kevinjohn/oss-adonisjs-access-control/releases/download/v0.5.0/kevinjohn-adonisjs-access-control-0.5.0.tgz
 node ace configure @kevinjohn/adonisjs-access-control --scope-table=teams
 ```
 
@@ -83,7 +83,7 @@ controller:
 // start/routes.ts
 router
   .put('/teams/:scopeId/projects/:id', [ProjectsController, 'update'])
-  .use([kitAccount, middleware.scope()])
+  .use([kitAccount.handle.bind(kitAccount), middleware.scope()])
 ```
 
 ```ts
@@ -96,7 +96,7 @@ export default class ProjectsController {
 }
 ```
 
-`kitAccount` is the kit's `managedAccountMiddleware`, built once in `start/routes.ts`; the
+`kitAccount` is the kit's `ManagedAccountMiddleware`, built once in `start/routes.ts`; the
 [Bouncer guide](bouncer.md#the-scope-middleware) shows it. The scope middleware loads the
 caller's membership of `:scopeId` and refuses a non-member, a suspended member or a malformed key
 with `E_ACCESS_CONTROL_FORBIDDEN` (403). `bouncer.authorize('project:write')` then refuses a
@@ -109,10 +109,12 @@ owner in one transaction, on a route without the scope middleware:
 
 ```ts
 import db from '@adonisjs/lucid/services/db'
-import { transaction } from '@kevinjohn/adonisjs-account-kit/transaction'
+import { TransactionManager } from '@kevinjohn/adonisjs-account-kit/transaction'
+
+const transactions = new TransactionManager(db)
 import accessControl from '#config/access_control'
 
-const team = await transaction(db, async (trx) => {
+const team = await transactions.run(async (trx) => {
   const created = await Team.create({ name }, { client: trx })
   await accessControl.memberships.createFirstMember({ scopeId: created.id, userId: user.id, trx })
   return created

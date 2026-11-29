@@ -2,11 +2,15 @@
 
 ## Unreleased
 
+## 0.5.0 - 2026-11-29
+
 - `node ace configure` writes `config/access_control.ts` with `defineConfig`, and the docs use it.
   `defineAccessControl` remains a supported alias, so existing config files need no change.
-- Declare `@kevinjohn/adonisjs-account-kit` as a `^0.8.0` caret peer range instead of an exact pin,
-  and update `access-control:doctor` to accept compatible `0.8.x` patch releases while continuing to
-  reject other minors and prereleases.
+- Require Account Kit `^0.11.0`. The doctor accepts compatible `0.11.x` patch releases.
+  Start shared write transactions with Account Kit's `TransactionManager.run`. SQLite membership
+  writes require the writer lock acquired by the manager or Account Kit hooks.
+- Invitation authorization checks Account Admission when its provider is registered. Import
+  `withInvitationEvidence` from `@kevinjohn/adonisjs-account-admission`.
 - Move the `/account-kit` and `/middleware` subpath entrypoints under `src/` (preserving all public
   export keys), declare `tableName` explicitly in the consumer migration, and retire the resolved
   convention departures.
@@ -16,6 +20,13 @@
 - Releases reuse the successful `checks.yml` push or manual run for the exact commit on `main` before
   building and validating the release archive.
 
+### Upgrading
+
+- Upgrade to the Account Kit 0.11 release archive before configuring Access Control. When
+  applications pass `trx` to membership writes, use `new TransactionManager(db).run(callback)` or
+  a transaction supplied by an Account Kit hook.
+- If your application gates invitations by admission, register the Account Admission provider
+  and import `withInvitationEvidence` from `@kevinjohn/adonisjs-account-admission`.
 - Breaking: replace `access.clientPayload(membership)` with
   `access.buildClientMembership(membership)`. Import `ClientMembershipSummary` in place of
   `ClientPayload`. The returned fields and their values are unchanged.
@@ -33,7 +44,7 @@
   Existing applications can keep their published migrations.
 - `accessControlKitCallbacks()` returns a class instance with enumerable, independently callable
   config properties. Consumers can keep destructuring or spreading those properties into
-  Account Kit 0.8.0 configuration.
+  Account Kit 0.11 configuration.
 
 ## 0.4.1 - 2026-11-25
 

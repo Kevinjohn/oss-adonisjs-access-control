@@ -1,28 +1,29 @@
-// The transaction runner (specification 0.2): Account Kit's `./transaction` export, which takes
-// the kit's SQLite lock row, runs MySQL at READ COMMITTED on a UTC connection and reports commit
-// faults, so the package's writes serialise with the kit's own.
+// Account Kit owns SQLite write serialization, MySQL isolation and transaction cleanup.
+import type { Database } from '@adonisjs/lucid/database'
 import {
-  lockRow,
   readTimestamp,
   sqlTimestamp,
-  transaction,
+  TransactionManager,
 } from '@kevinjohn/adonisjs-account-kit/transaction'
+import { DateTime } from 'luxon'
 import type { TransactionRunner } from './types.ts'
 
-/** The runner contract, as `@kevinjohn/adonisjs-account-kit/transaction` exports it. */
 export type KitRunner = TransactionRunner
 
-export { lockRow, readTimestamp, sqlTimestamp, transaction }
+export { readTimestamp, sqlTimestamp }
 
-const runner: KitRunner = Object.freeze({
-  source: 'account-kit',
-  transaction,
-  lockRow,
-  sqlTimestamp,
-  readTimestamp,
-})
-
-/** The runner the provider attaches: Account Kit's transaction helpers. */
-export async function loadRunner(): Promise<KitRunner> {
-  return runner
+/** Adapts Account Kit's database-bound transaction manager to the attach contract. */
+export function createKitRunner(db: Database): KitRunner {
+  const transactions = new TransactionManager(db)
+  return {
+    source: 'account-kit',
+    transaction(database, callback) {
+      return (database === db ? transactions : new TransactionManager(database)).run(callback)
+    },
+    lockRow: transactions.lockRow.bind(transactions),
+    sqlTimestamp(client, at = DateTime.utc()) {
+      return sqlTimestamp(client, at)
+    },
+    readTimestamp,
+  }
 }

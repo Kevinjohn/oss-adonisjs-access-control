@@ -3,7 +3,7 @@ import { test } from '@japa/runner'
 import type { AccountUser } from '@kevinjohn/adonisjs-account-kit'
 import { defineConfig, errors } from '../index.ts'
 import { accessControlKitCallbacks } from '../src/account_kit/main.ts'
-import { loadRunner } from '../src/kit_transaction.ts'
+import { createKitRunner } from '../src/kit_transaction.ts'
 import { bootTestApp } from './helpers/app.ts'
 
 test('app-owned membership rows reject invalid status and required timestamps, including Account Kit export', async ({
@@ -16,7 +16,7 @@ test('app-owned membership rows reject invalid status and required timestamps, i
     const original = await fixture.app.container.make('access_control.manager')
     const access = defineConfig({ ...original.config, membershipsTable: tableName }).attach(
       db,
-      await loadRunner()
+      createKitRunner(db)
     )
     fixture.app.container.bindValue('access_control.manager', access)
     await db.connection().schema.createTable(tableName, (table) => {

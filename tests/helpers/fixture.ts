@@ -1,7 +1,7 @@
 // The membership service over a fresh schema on the client under test.
 import { randomUUID } from 'node:crypto'
 import { defineAccessControl } from '../../index.ts'
-import { loadRunner } from '../../src/kit_transaction.ts'
+import { createKitRunner } from '../../src/kit_transaction.ts'
 import type { KitRunner } from '../../src/kit_transaction.ts'
 import type { KeyType, MembershipChange, ScopeKey, Trx, UserKey } from '../../src/types.ts'
 import { testDatabase, type TestDatabase } from './database.ts'
@@ -65,7 +65,7 @@ export async function membershipFixture(options: FixtureOptions = {}) {
       await options.onMembershipChanged?.(change, trx)
     },
   })
-  const runner: KitRunner = await loadRunner()
+  const runner: KitRunner = createKitRunner(database.db)
   config.attach(database.db, runner)
 
   async function createRow(table: string, keyType: KeyType): Promise<number | string> {

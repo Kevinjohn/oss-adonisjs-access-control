@@ -213,14 +213,14 @@ export interface DialectDatabase {
 }
 
 /**
- * The transaction helpers of specification 0.2, as `@kevinjohn/adonisjs-account-kit/transaction`
- * exports them.
+ * The transaction adapter of specification 0.2, backed by Account Kit's `TransactionManager`
+ * and timestamp helpers.
  */
 export interface TransactionRunner {
   source: 'account-kit'
   /** Runs a database-only callback in its own transaction; SQLite writers serialise on the kit's lock row. */
   transaction<T>(db: Database, callback: (trx: Trx) => Promise<T>): Promise<T>
-  /** Locks one row by `id`; a no-op on SQLite, where the runner already holds the writer lock. */
+  /** Locks one row by `id`. On SQLite, verifies the runner already holds the writer lock. */
   lockRow(trx: Trx, table: string, id: number | string): Promise<void>
   /** The value to write or compare for a timestamp column, in UTC. */
   sqlTimestamp(client: DialectSource, at?: DateTime): string
