@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Breaking: rename the `configure` flag `--migration-path` to `--migration-directory`.
+- Export the base exception class `E_ACCESS_CONTROL` under `errors` so callers can match any
+  Access Control exception with `instanceof errors.E_ACCESS_CONTROL`.
+- Support chaining an application `onAccountDeletingTransaction` callback in
+  `accessControlKitCallbacks({ onAccountDeletingTransaction })`, matching `onInvitationAccepted`.
+- Update the provider boot error message to reference `defineConfig()` instead of
+  `defineAccessControl()`.
+
 ## 0.5.0 - 2026-11-29
 
 - `node ace configure` writes `config/access_control.ts` with `defineConfig`, and the docs use it.

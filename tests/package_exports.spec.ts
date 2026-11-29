@@ -27,9 +27,10 @@ if (process.env.TEST_BUILT_EXPORTS === '1') {
     assert.isFunction(root.AccessControl)
     assert.notProperty(root, 'AccessControlError')
     assert.notProperty(root, 'errorTable')
-    assert.lengthOf(Object.keys(root.errors), 15)
-    const { E_ACCESS_CONTROL_FORBIDDEN } = root.errors
+    assert.lengthOf(Object.keys(root.errors), 16)
+    const { E_ACCESS_CONTROL, E_ACCESS_CONTROL_FORBIDDEN } = root.errors
     const forbidden = new E_ACCESS_CONTROL_FORBIDDEN()
+    assert.instanceOf(forbidden, E_ACCESS_CONTROL)
     assert.instanceOf(forbidden, E_ACCESS_CONTROL_FORBIDDEN)
     assert.equal(forbidden.code, 'E_ACCESS_CONTROL_FORBIDDEN')
     assert.equal(forbidden.status, 403)

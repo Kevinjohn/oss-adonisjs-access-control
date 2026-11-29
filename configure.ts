@@ -100,7 +100,7 @@ export async function configureWith(
   const scopeKeyType = flagString(command, 'scope-id-type', 'integer') as KeyType | undefined
   const migrationPath = flagString(
     command,
-    'migration-path',
+    'migration-directory',
     command.app.relativePath(command.app.migrationsPath())
   )
   if (
@@ -133,7 +133,7 @@ export async function configureWith(
   })
   if (info && !info.isDirectory()) {
     command.logger.error(
-      `access-control: the migration path ${migrationPath} is not a directory; pass --migration-path=<directory> relative to the application root`
+      `access-control: the migration path ${migrationPath} is not a directory; pass --migration-directory=<directory> relative to the application root`
     )
     command.exitCode = 1
     return
@@ -182,7 +182,7 @@ export async function configureWith(
     await codemods.makeUsingStub(root, `make/migration/${name}.stub`, {
       ...schema,
       migration: {
-        path: command.parsedFlags['migration-path'] === undefined ? undefined : migrationPath,
+        path: command.parsedFlags['migration-directory'] === undefined ? undefined : migrationPath,
         filename,
       },
     })
@@ -204,7 +204,7 @@ export async function configureWith(
  * - `--users-table=<table>` (default `users`)
  * - `--user-id-type=<integer|string|uuid>` (default `integer`)
  * - `--memberships-table=<table>` (default `memberships`)
- * - `--migration-path=<directory>`: relative to the application root; defaults to the
+ * - `--migration-directory=<directory>`: relative to the application root; defaults to the
  *   application's migrations directory.
  *
  * Requires the application's `account_kit.ts` config. Writes `access_control.ts` in the

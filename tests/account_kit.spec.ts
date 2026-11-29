@@ -450,6 +450,50 @@ test.group('Account Kit callbacks: acceptance, deletion and export (spec 9)', (g
     )
   })
 
+  test('deletion: chains an app onAccountDeletingTransaction callback in the same transaction after memberships are removed', async ({
+    assert,
+  }) => {
+    const scope = await f.createScope()
+    const [owner, member] = await Promise.all([f.createUser(), f.createUser()])
+    await f.access.memberships.createFirstMember({ scopeId: scope, userId: owner })
+    await f.access.memberships.add({
+      actor: { id: owner },
+      scopeId: scope,
+      userId: member,
+      role: 'editor',
+    })
+
+    const calls: Array<{ userId: unknown; remainingMemberships: number; sameTrx: boolean }> = []
+    let activeTrx: unknown
+    const chained = accessControlKitCallbacks({
+      onAccountDeletingTransaction: async (deletingUser, trx) => {
+        const remaining = await trx.from(booted.names.memberships).where('user_id', deletingUser.id)
+        calls.push({
+          userId: deletingUser.id,
+          remainingMemberships: remaining.length,
+          sameTrx: trx === activeTrx,
+        })
+      },
+    })
+
+    assert.equal(
+      await codeOf(
+        f.inTrx((trx) => {
+          activeTrx = trx
+          return chained.onAccountDeletingTransaction(user(owner), trx)
+        })
+      ),
+      'E_ACCESS_CONTROL_LAST_OWNER'
+    )
+    assert.lengthOf(calls, 0)
+
+    await f.inTrx(async (trx) => {
+      activeTrx = trx
+      await chained.onAccountDeletingTransaction(user(member), trx)
+    })
+    assert.deepEqual(calls, [{ userId: member, remainingMemberships: 0, sameTrx: true }])
+  })
+
   test('export: every membership with ISO timestamps, read through trx', async ({ assert }) => {
     const scope = await f.createScope()
     const [owner, member] = await Promise.all([f.createUser(), f.createUser()])

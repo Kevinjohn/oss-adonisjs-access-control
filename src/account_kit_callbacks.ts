@@ -188,6 +188,7 @@ class AccountKitCallbacks implements AccessControlKitCallbacks {
     this.onAccountDeletingTransaction = async (user, trx) => {
       const access = await resolveAccessControl()
       await access.memberships.prepareAccountDeletion({ userId: user.id, trx })
+      await options.onAccountDeletingTransaction?.(user, trx)
     }
     this.exportAccountData = async (user, trx) => {
       const access = await resolveAccessControl()

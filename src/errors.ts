@@ -3,7 +3,9 @@ import type { HttpContext } from '@adonisjs/core/http'
 import type { AccessControlErrorCode } from './types.ts'
 
 /** Shared HTTP handling for the package's concrete exceptions. */
-abstract class AccessControlException extends Exception {
+class AccessControlException extends Exception {
+  static code = 'E_ACCESS_CONTROL'
+  static status = 500
   declare code: AccessControlErrorCode
 
   constructor(detail?: string, options?: ErrorOptions) {
@@ -24,6 +26,9 @@ abstract class AccessControlException extends Exception {
       .json({ errors: [{ code: error.code, message }] })
   }
 }
+
+/** Base exception for all access-control errors. */
+export const E_ACCESS_CONTROL = AccessControlException
 
 /** The slice of `@adonisjs/i18n`'s translator the error handler uses. */
 interface Translator {
