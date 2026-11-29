@@ -10,14 +10,14 @@ Use these notes to assess Access Control and protect its guarantees. Human overv
 
 ## Requirements
 
-Core 7, Lucid 22.4.2+, Bouncer 4, Auth 10, Luxon 3 and Account Kit 0.8.0 (`^0.8.0` peer range), the release
+Core 7, Lucid 22.4.2+, Bouncer 4, Auth 10, Luxon 3 and Account Kit 0.11.0, the release
 with the `./transaction` export, scoped invitations and `ctx.auth.user` after its middleware.
 Roles and permission keys are declared in `config/access_control.ts`.
 
 ## Install
 
 ```sh
-pnpm add https://github.com/Kevinjohn/oss-adonisjs-access-control/releases/download/v0.4.1/kevinjohn-adonisjs-access-control-0.4.1.tgz
+pnpm add https://github.com/Kevinjohn/oss-adonisjs-access-control/releases/download/v0.5.0/kevinjohn-adonisjs-access-control-0.5.0.tgz
 node ace configure @kevinjohn/adonisjs-access-control --scope-table=teams
 node ace migration:run
 node ace access-control:doctor
@@ -47,7 +47,7 @@ Account Kit config changes to apply by hand. Flags: `--scope-id-type`, `--users-
 ## Testing an application
 
 Create the kit's `account_transaction_lock` row, a users table and a scope table in the test
-database; every service method accepts a caller `trx` started by the kit's `transaction()`.
+database; every service method accepts a caller `trx` started by Account Kit's `TransactionManager.run`.
 
 ## Source map
 

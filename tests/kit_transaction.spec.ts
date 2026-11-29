@@ -1,12 +1,12 @@
 import { readFile } from 'node:fs/promises'
 import { test } from '@japa/runner'
 import { DateTime } from 'luxon'
-import { loadRunner } from '../src/kit_transaction.ts'
+import { createKitRunner, readTimestamp, sqlTimestamp } from '../src/kit_transaction.ts'
 import { testDatabase } from './helpers/database.ts'
 import { createLockRow, LOCK_TABLE } from './helpers/schema.ts'
 
 test.group('kit transaction bridge (spec 0.2)', () => {
-  test('is the kit export, resolved once', async ({ assert }) => {
+  test('uses the Account Kit transaction export', async ({ assert }) => {
     const kit = JSON.parse(
       await readFile(
         new URL('../node_modules/@kevinjohn/adonisjs-account-kit/package.json', import.meta.url),
@@ -15,54 +15,45 @@ test.group('kit transaction bridge (spec 0.2)', () => {
     )
     assert.include(Object.keys(kit.exports), './transaction')
     const exported = await import('@kevinjohn/adonisjs-account-kit/transaction')
-    const runner = await loadRunner()
-    assert.equal(runner.source, 'account-kit')
-    assert.strictEqual(await loadRunner(), runner)
-    for (const name of ['transaction', 'lockRow', 'sqlTimestamp', 'readTimestamp'] as const)
-      assert.strictEqual(runner[name], exported[name])
+    assert.isFunction(exported.TransactionManager)
+    assert.isFunction(exported.sqlTimestamp)
   })
 
   test('sqlTimestamp writes UTC ISO 8601, or SQL wall time on MySQL', async ({ assert }) => {
-    const runner = await loadRunner()
     const at = DateTime.fromISO('2026-11-05T10:20:30.456+02:00')
+    assert.equal(sqlTimestamp({ dialect: { name: 'postgres' } }, at), '2026-11-05T08:20:30.456Z')
     assert.equal(
-      runner.sqlTimestamp({ dialect: { name: 'postgres' } }, at),
+      sqlTimestamp({ dialect: { name: 'better-sqlite3' } }, at),
       '2026-11-05T08:20:30.456Z'
     )
+    assert.equal(sqlTimestamp({ dialect: { name: 'mysql' } }, at), '2026-11-05 08:20:30.456')
     assert.equal(
-      runner.sqlTimestamp({ dialect: { name: 'better-sqlite3' } }, at),
-      '2026-11-05T08:20:30.456Z'
-    )
-    assert.equal(runner.sqlTimestamp({ dialect: { name: 'mysql' } }, at), '2026-11-05 08:20:30.456')
-    assert.equal(
-      runner.sqlTimestamp({ connection: () => ({ dialect: { name: 'mysql' } }) }, at),
+      sqlTimestamp({ connection: () => ({ dialect: { name: 'mysql' } }) }, at),
       '2026-11-05 08:20:30.456'
     )
-    assert.match(runner.sqlTimestamp({ dialect: { name: 'postgres' } }), /Z$/)
     assert.throws(
-      () => runner.sqlTimestamp({ dialect: { name: 'postgres' } }, DateTime.invalid('x')),
+      () => sqlTimestamp({ dialect: { name: 'postgres' } }, DateTime.invalid('x')),
       /timestamp/
     )
   })
 
   test('readTimestamp reads a Date, a string, epoch milliseconds or null', async ({ assert }) => {
-    const runner = await loadRunner()
     const iso = '2026-11-05T08:20:30.456Z'
-    assert.equal(runner.readTimestamp(new Date(iso))!.toISO(), iso)
-    assert.equal(runner.readTimestamp(iso)!.toISO(), iso)
-    assert.equal(runner.readTimestamp('2026-11-05 08:20:30.456')!.toISO(), iso)
-    assert.equal(runner.readTimestamp(Date.parse(iso))!.toISO(), iso)
-    assert.isNull(runner.readTimestamp(null))
-    assert.isNull(runner.readTimestamp(undefined))
-    assert.throws(() => runner.readTimestamp('yesterday'), /timestamp/)
-    assert.throws(() => runner.readTimestamp({}), /timestamp/)
+    assert.equal(readTimestamp(new Date(iso))!.toISO(), iso)
+    assert.equal(readTimestamp(iso)!.toISO(), iso)
+    assert.equal(readTimestamp('2026-11-05 08:20:30.456')!.toISO(), iso)
+    assert.equal(readTimestamp(Date.parse(iso))!.toISO(), iso)
+    assert.isNull(readTimestamp(null))
+    assert.isNull(readTimestamp(undefined))
+    assert.throws(() => readTimestamp('yesterday'), /timestamp/)
+    assert.throws(() => readTimestamp({}), /timestamp/)
   })
 
   test('transaction commits, rolls back on throw and refuses a nested transaction client', async ({
     assert,
   }) => {
-    const runner = await loadRunner()
     const database = await testDatabase()
+    const runner = createKitRunner(database.db)
     try {
       await createLockRow(database.db)
       const table = `probe_${database.suffix}`
@@ -75,6 +66,11 @@ test.group('kit transaction bridge (spec 0.2)', () => {
         return 'done'
       })
       assert.equal(result, 'done')
+      await assert.rejects(
+        () =>
+          runner.transaction(database.db, () => runner.transaction(database.db, async () => {})),
+        /transactions cannot be nested/
+      )
       await assert.rejects(
         () =>
           runner.transaction(database.db, async (trx) => {
@@ -101,8 +97,8 @@ test.group('kit transaction bridge (spec 0.2)', () => {
   test('SQLite: the lock row is required and a busy writer retries until the lock frees', async ({
     assert,
   }) => {
-    const runner = await loadRunner()
     const patient = await testDatabase()
+    const runner = createKitRunner(patient.db)
     try {
       if (patient.engine !== 'sqlite') {
         assert.isTrue(true)
@@ -119,6 +115,10 @@ test.group('kit transaction bridge (spec 0.2)', () => {
         /lock row is missing/
       )
       await patient.db.table(LOCK_TABLE).insert({ id: 1, version: 0 })
+      await assert.rejects(
+        () => patient.db.transaction((trx) => runner.lockRow(trx, LOCK_TABLE, 1)),
+        /requires a transaction from TransactionManager.run/
+      )
       const table = `probe_${patient.suffix}`
       await patient.db.connection().schema.createTable(table, (t) => {
         t.increments('id')
@@ -151,8 +151,8 @@ test.group('kit transaction bridge (spec 0.2)', () => {
   })
 
   test('MySQL: the connection must run in UTC', async ({ assert }) => {
-    const runner = await loadRunner()
     const database = await testDatabase({ timezone: 'local' })
+    const runner = createKitRunner(database.db)
     try {
       if (database.engine !== 'mysql') {
         assert.isTrue(true)

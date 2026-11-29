@@ -45,15 +45,15 @@ export function projectKitFile(
     for (const section of sections) {
       const value = (manifest[section] as Record<string, string> | undefined)?.[kitPackage]
       if (value === undefined) continue
-      const source = section === 'peerDependencies' ? `^${from.version}` : from.url
-      const target = section === 'peerDependencies' ? `^${to.version}` : to.url
+      const source = section === 'peerDependencies' ? from.version : from.url
+      const target = section === 'peerDependencies' ? to.version : to.url
       allowed(`${section}.${kitPackage}`, value, source, target)
     }
     result = result.replace(
       new RegExp(`("${peerKey}"\\s*:\\s*")([^"]+)(")`, 'g'),
       (_whole, prefix: string, value: string, suffix: string) => {
-        if (value === `^${from.version}` || value === `^${to.version}`)
-          return `${prefix}${allowed('peer', value, `^${from.version}`, `^${to.version}`)}${suffix}`
+        if (value === from.version || value === to.version)
+          return `${prefix}${allowed('peer', value, from.version, to.version)}${suffix}`
         return `${prefix}${allowed('tarball', value, from.url, to.url)}${suffix}`
       }
     )
@@ -103,16 +103,11 @@ export function projectKitFile(
       }
     )
     if (blockCount !== 1) throw new Error(`${path}: missing Account Kit package resolution`)
-    const peer = new RegExp(`(^\\s{6}'${peerKey}': )(\\^?${version})$`, 'gm')
+    const peer = new RegExp(`(^\\s{6}'${peerKey}': )(${version})$`, 'gm')
     let peerCount = 0
     result = result.replace(peer, (_whole, prefix: string, value: string) => {
       peerCount++
-      const caret = value.startsWith('^') ? '^' : ''
-      return (
-        prefix +
-        caret +
-        allowed('Access Control peer', value.slice(caret.length), from.version, to.version)
-      )
+      return prefix + allowed('Access Control peer', value, from.version, to.version)
     })
     if (!peerCount && path !== 'pnpm-lock.yaml')
       throw new Error(`${path}: missing Access Control Kit peer`)
@@ -147,19 +142,14 @@ export function projectKitFile(
       const prefix = result.slice(0, firstLive)
       let live = result.slice(firstLive)
       live = live.replace(
-        /(versions\.expected, ')(\^?\d+\.\d+\.\d+)(')/g,
+        /(versions\.(?:expected|installed), ')(\d+\.\d+\.\d+)(')/g,
         (_whole, a: string, value: string, b: string) =>
-          `${a}${allowed('doctor expected', value, `^${from.version}`, `^${to.version}`)}${b}`
+          `${a}${allowed('doctor expected/installed', value, from.version, to.version)}${b}`
       )
       live = live.replace(
-        /(versions\.installed, ')(\d+\.\d+\.\d+)(')/g,
+        /(expected: ')(\d+\.\d+\.\d+)(')/g,
         (_whole, a: string, value: string, b: string) =>
-          `${a}${allowed('doctor installed', value, from.version, to.version)}${b}`
-      )
-      live = live.replace(
-        /(expected: ')(\^?\d+\.\d+\.\d+)(')/g,
-        (_whole, a: string, value: string, b: string) =>
-          `${a}${allowed('doctor expected', value, `^${from.version}`, `^${to.version}`)}${b}`
+          `${a}${allowed('doctor expected', value, from.version, to.version)}${b}`
       )
       result = prefix + live
     }

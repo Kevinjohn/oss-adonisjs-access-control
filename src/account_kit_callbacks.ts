@@ -15,18 +15,18 @@ import type {
   AccessControlKitCallbacks,
 } from './account_kit_types.ts'
 
-/** The part of the kit's `AccountAdmission` service the callbacks use. */
+/** The part of the optional `AccountAdmission` service the callbacks use. */
 interface AdmissionService {
   isAdmitted(userId: UserKey, trx?: Trx): Promise<boolean>
 }
 
-const admissionBinding = 'account_admission'
+const admissionBinding = 'admission'
 
 async function resolveAccessControl(): Promise<AccessControl> {
   return app.container.make('access_control.manager')
 }
 
-/** True when admission is off, the admission provider is absent, or the kit admits the user. */
+/** True when admission is off, the admission provider is absent, or the service admits the user. */
 async function checkAdmission({
   userId,
   trx,

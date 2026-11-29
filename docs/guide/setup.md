@@ -1,12 +1,12 @@
 # Setup
 
-Access Control needs an AdonisJS 7 application that already runs Account Kit 0.8.0 (the release
+Access Control needs an AdonisJS 7 application that already runs Account Kit 0.11.0 (the release
 with the `./transaction` export, scoped invitations and `ctx.auth.user` after its middleware), a
 users table and a table for the scope your members belong to (teams, organisations, workspaces). Install the release tarball, then let `configure` write the
 files.
 
 ```sh
-pnpm add https://github.com/Kevinjohn/oss-adonisjs-access-control/releases/download/v0.4.1/kevinjohn-adonisjs-access-control-0.4.1.tgz
+pnpm add https://github.com/Kevinjohn/oss-adonisjs-access-control/releases/download/v0.5.0/kevinjohn-adonisjs-access-control-0.5.0.tgz
 node ace configure @kevinjohn/adonisjs-access-control --scope-table=teams
 node ace migration:run
 ```
@@ -137,5 +137,5 @@ application that already stores memberships in its own table follows the
 
 The package writes through Account Kit's transaction runner. In a test database create the kit's
 `account_transaction_lock` row and the users and scope tables before the memberships migration;
-every service method accepts a caller `trx` started by the kit's `transaction()` so a test can roll
+every service method accepts a caller `trx` started by Account Kit's `TransactionManager.run` so a test can roll
 everything back.

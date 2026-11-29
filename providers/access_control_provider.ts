@@ -1,7 +1,7 @@
 import type { ApplicationService } from '@adonisjs/core/types'
 import { AccessControl } from '../src/define.ts'
 import { InvalidArgumentsException } from '@adonisjs/core/exceptions'
-import { loadRunner } from '../src/kit_transaction.ts'
+import { createKitRunner } from '../src/kit_transaction.ts'
 
 /**
  * Binds the `AccessControl` instance that `config/access_control.ts` exports as a container
@@ -19,7 +19,7 @@ export default class AccessControlProvider {
           'access-control: config/access_control.ts must export the result of defineAccessControl()'
         )
       const db = await resolver.make('lucid.db')
-      return config.attach(db, await loadRunner())
+      return config.attach(db, createKitRunner(db))
     })
   }
 

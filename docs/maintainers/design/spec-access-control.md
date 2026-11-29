@@ -36,6 +36,8 @@ this spec; **[prereq]** something that must exist before the milestone that need
    and `readTimestamp(value)` from `@kevinjohn/adonisjs-account-kit/transaction`, documented as stable. Both runners then share the
    kit's SQLite lock row (`account_transaction_lock`, id 1), so package writes and kit hook writes
    serialise on SQLite.
+   Account Kit 0.11 exposes row locking and write transactions through `TransactionManager` in
+   the same subpath.
 3. **Account Kit middleware leaves `ctx.auth.user` set (#770) [prereq for M3] [decided].** The kit's
    `admissionMiddleware` and `managedAccountMiddleware` authenticate through
    `ctx.auth.use(name).authenticate()` (`src/http/managed_session_guard.ts:55`), which does not record the
@@ -255,15 +257,15 @@ changelog, packs, and publishes the prerelease with the SHA-256.
 
 ### 1.12 Peer dependencies
 
-| Package                           | Range                                                             | Optional |
-| --------------------------------- | ----------------------------------------------------------------- | -------- |
-| `@adonisjs/core`                  | `^7.0.0`                                                          | no       |
-| `@adonisjs/lucid`                 | `^22.4.2`                                                         | no       |
-| `@adonisjs/bouncer`               | `^4.0.0`                                                          | no       |
-| `@adonisjs/auth`                  | `^10.0.0`                                                         | no       |
-| `luxon`                           | `^3.4.4` (the Luxon peer of Lucid `22.4.2`)                       | no       |
-| `@kevinjohn/adonisjs-account-kit` | exact version of the first release containing #768, #769 and #770 | no       |
-| `typescript`                      | `^5.9.3 \|\| ^6.0.3`                                              | yes      |
+| Package                           | Range                                       | Optional |
+| --------------------------------- | ------------------------------------------- | -------- |
+| `@adonisjs/core`                  | `^7.0.0`                                    | no       |
+| `@adonisjs/lucid`                 | `^22.4.2`                                   | no       |
+| `@adonisjs/bouncer`               | `^4.0.0`                                    | no       |
+| `@adonisjs/auth`                  | `^10.0.0`                                   | no       |
+| `luxon`                           | `^3.4.4` (the Luxon peer of Lucid `22.4.2`) | no       |
+| `@kevinjohn/adonisjs-account-kit` | `0.11.0`                                    | no       |
+| `typescript`                      | `^5.9.3 \|\| ^6.0.3`                        | yes      |
 
 ### 1.13 Template manifest
 
@@ -535,16 +537,15 @@ freezes those users' membership sets, then lock the scope rows they read, ascend
 `onMembershipChanged` runs after step 4's write, while these locks are held; it must not lock or write
 other users' rows or Account Kit tables, which sit earlier in the lock order.
 
-On SQLite, where `lockRow` is a no-op and the kit runner holds the writer lock from its first
-statement, a cross-user membership write inside `authentication.withCurrent` with that callback's
-`trx` is tested in the packed consumer (one process, one database file, one-connection pool); the
-lock order above is unchanged.
+On SQLite, `TransactionManager.lockRow` verifies that the kit runner holds the writer lock. The
+packed consumer tests a cross-user membership write with the `trx` supplied by
+`authentication.withCurrent` using one process, one database file and a one-connection pool.
 
 ### 4.3 Transactions
 
-- Every service method takes `trx?: Trx`. Without it, the method runs `transaction(db, fn)` from the
-  kit. With it, the caller must have started `trx` through the kit's `transaction()` (or be inside a
-  kit hook, which already does). Documented; not detectable at runtime.
+- Membership writes accept `trx?: Trx`. Without it, they run in Account Kit's
+  `TransactionManager.run(fn)`. Pass a transaction from that API or an Account Kit hook. The
+  manager checks for the shared writer lock on SQLite.
 - Tests and `examples/consumer` create, on every database, the kit's `account_transaction_lock` table
   (row id 1, version 0, from the kit's stub), a users table and a scope table with `id` primary keys
   for each key type under test (`tests/helpers/schema.ts`). The kit runner throws without the lock row.
@@ -772,13 +773,10 @@ export function scopeMiddleware(
 ): (ctx: HttpContext, next: NextFn) => Promise<unknown>
 ```
 
-- Runs after Account Kit's `admissionMiddleware` (admission enabled) or `managedAccountMiddleware`
-  (admission disabled). **[repo]** `src/admission/middleware.ts:10-21` checks guard, credential
-  revision, active account and admission; `src/http/managed_account_middleware.ts:6-18` checks guard,
-  revision and active. Registered as named middleware `scope`; applied per route or route group,
-  never globally.
-- Reads `ctx.auth.user`, which the kit middleware sets once prerequisite 0.3 lands (or
-  `middleware.auth()` sets). No user → `FORBIDDEN`.
+- Runs after Account Kit's `ManagedAccountMiddleware` or Account Admission's admission middleware.
+  Both use the configured guard and check the credential revision. The admission middleware also
+  checks admission. Register `scope` as named middleware and apply it per route or route group.
+- Reads `ctx.auth.user`, which the authentication guard sets. No user → `FORBIDDEN`.
 - Normalises the scope key (5.1); malformed → `FORBIDDEN` (do not reveal existence).
 - Loads the membership without locking. Missing or `suspended` → `FORBIDDEN`.
 - Sets `ctx.membership: Membership` (module augmentation on `HttpContext` declares
@@ -867,16 +865,16 @@ Behaviour:
   never lock rows inside the kit's transaction.
 - The callbacks are created in `config/account_kit.ts`, before providers boot, so they resolve
   `AccessControl` lazily on every call (`app.container.make('access_control.manager')`), never at creation.
-- Admission is checked with `AccountAdmission.isAdmitted(userId, trx)` (`src/admission/service.ts:99`)
-  when `app.container.hasBinding('account_admission')` is true at call time **[repo]**
-  `src/admission/provider.ts`, unless `options.admission === false`.
+- Admission is checked with `AccountAdmission.isAdmitted(userId, trx)` when
+  `app.container.hasBinding('admission')` is true at call time, unless `options.admission === false`.
+  The optional Account Admission package registers that binding.
 - **Acceptance failures fail the whole acceptance [decided].** `acceptInvitation` errors
   (`SCOPE_NOT_FOUND` for a deleted team, `UNKNOWN_ROLE`/`INVALID_INPUT` for a renamed or owner role,
   `ALREADY_MEMBER`) propagate and roll back the kit's acceptance transaction, matching #768's proposal.
   Silently skipping would hide a data-path error. Apps that prefer to skip wrap the callback.
 - With admission evidence enabled, the app composes
-  `onInvitationAccepted: withInvitationEvidence(callbacks.onInvitationAccepted)`. **[repo]**
-  `src/admission/invitation_evidence.ts`.
+  `onInvitationAccepted: withInvitationEvidence(callbacks.onInvitationAccepted)`. Import the helper
+  from `@kevinjohn/adonisjs-account-admission`.
 - `onInvitationAccepted` also fires from `src/invitation_match.ts` (social registration, activation,
   a reset that confirms a never-confirmed account) **[repo]**; behaviour is identical on every path.
 - If the app already has `exportAccountData`, it merges the package's object into its own; documented.
@@ -1080,7 +1078,7 @@ Checks, each reported with a count and up to 20 sample ids (ids only, never name
    owner.
 5. Memberships whose `scope_id` or `user_id` has no matching row (possible only if the app's foreign
    keys are missing).
-6. The installed Account Kit version matches the package's exact peer.
+6. The installed Account Kit version matches the package's exact peer version.
 7. The membership table has a unique scope/user pair and separate restrictive foreign keys to
    the configured scope and user tables. These checks apply to the entire table when `--scope`
    is given. A missing structural guarantee reports a count of 1 and no sample ids.
@@ -1111,8 +1109,8 @@ prints `{ checks: [{ name, ok, count, sampleIds }] }`. No writes, no locks.
 - Public API for this purpose: exports and their signatures, config keys, permission-key format,
   error codes, `MembershipChange` types, client membership summary shape, migration stub names and columns,
   `configure` flags, doctor exit codes and JSON shape.
-- Account Kit upgrades: the peer is an exact version, so a kit release that this package adopts is a
-  package release; update the dev-dependency tarball URL, version and checksum together (1.11).
+- Account Kit upgrades that change the exact peer version require a package release. Update the peer
+  version and the dev-dependency archive URL, version and checksum together (1.11).
 
 ### 17.5 Unsupported after install
 

@@ -1,4 +1,5 @@
 import { DateTime } from 'luxon'
+import app from '@adonisjs/core/services/app'
 import db from '@adonisjs/lucid/services/db'
 import limiter from '@adonisjs/limiter/services/main'
 import { AccountKit, defineConfig } from '@kevinjohn/adonisjs-account-kit'
@@ -9,10 +10,9 @@ import type {
   UserId,
 } from '@kevinjohn/adonisjs-account-kit'
 import {
-  lockRow,
+  TransactionManager,
   readTimestamp,
   sqlTimestamp,
-  transaction,
 } from '@kevinjohn/adonisjs-account-kit/transaction'
 import { defineAccessControl, type AccessControl } from '@kevinjohn/adonisjs-access-control'
 import accessControl from '@kevinjohn/adonisjs-access-control/services/main'
@@ -68,6 +68,7 @@ export interface CompositionOptions {
 
 const password = 'secret-password'
 const effectsTable = 'composition_effects'
+const transactions = new TransactionManager(db)
 
 /** A session guard that keeps what the Kit establishes in memory. */
 function captureGuard() {
@@ -96,7 +97,7 @@ interface CreatedRows {
 async function discard(created: CreatedRows): Promise<void> {
   const { scopeId } = created
   if (scopeId !== undefined)
-    await transaction(db, (trx) => accessControl.memberships.removeAllForScope({ scopeId, trx }))
+    await transactions.run((trx) => accessControl.memberships.removeAllForScope({ scopeId, trx }))
   if (created.table) await db.from(effectsTable).delete()
   if (created.userIds.length > 0) {
     await db.from('account_sessions').whereIn('user_id', created.userIds).delete()
@@ -121,12 +122,13 @@ export async function compositionFixture(
   const raw = createAccountKitConfig()
   if (raw.enabled!.includes('sessionManagement'))
     throw new Error('composition fixture: the consumer config already enables sessionManagement')
+  const config = defineConfig({
+    ...raw,
+    enabled: [...raw.enabled!, 'sessionManagement'],
+    sessionManagement: { idleExpiry: '14d' },
+  })
   const kit = new AccountKit({
-    config: defineConfig({
-      ...raw,
-      enabled: [...raw.enabled!, 'sessionManagement'],
-      sessionManagement: { idleExpiry: '14d' },
-    }),
+    config: await config.resolver(app),
     db,
     limiter,
   })
@@ -253,9 +255,9 @@ async function build(
     hookAccess(onMembershipChanged) {
       return defineAccessControl({ ...access.config, onMembershipChanged }).attach(db, {
         source: 'account-kit',
-        transaction,
-        lockRow,
-        sqlTimestamp,
+        transaction: (_db, callback) => transactions.run(callback),
+        lockRow: transactions.lockRow.bind(transactions),
+        sqlTimestamp: (client, at = DateTime.utc()) => sqlTimestamp(client, at),
         readTimestamp,
       })
     },

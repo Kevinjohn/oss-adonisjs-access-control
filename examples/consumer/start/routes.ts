@@ -1,7 +1,8 @@
 import app from '@adonisjs/core/services/app'
 import router from '@adonisjs/core/services/router'
 import { AccountKit } from '@kevinjohn/adonisjs-account-kit'
-import { createManagedGuard, managedAccountMiddleware } from '@kevinjohn/adonisjs-account-kit/http'
+import { createManagedGuard } from '@kevinjohn/adonisjs-account-kit/http'
+import ManagedAccountMiddleware from '@kevinjohn/adonisjs-account-kit/middleware/managed_account'
 import accessControl from '#config/access_control'
 import { middleware } from '#start/kernel'
 import User from '#models/user'
@@ -15,10 +16,10 @@ router.get('/', async () => {
  * and refuses a session whose credential revision is stale, so a password change or sign-out
  * everywhere ends access at once. It leaves `ctx.auth.user` set, which is all the scope middleware
  * and the Bouncer initializer need; `middleware.auth()` alone would skip the revision check.
- * Pass `active: true` to also require an active, verified account, or use the kit's
- * `admissionMiddleware` when admission is enabled.
+ * Pass `active: true` to also require an active, verified account. Apps using Account Admission
+ * can run its admission middleware before `scope`.
  */
-const kitAccount = managedAccountMiddleware({
+const kitAccount = new ManagedAccountMiddleware({
   kit: () => app.container.make(AccountKit),
   guard: createManagedGuard({
     strategy: 'session',
@@ -43,4 +44,4 @@ router
       return { archived: true }
     })
   })
-  .use([kitAccount, middleware.scope()])
+  .use([kitAccount.handle.bind(kitAccount), middleware.scope()])

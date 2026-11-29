@@ -43,8 +43,8 @@ flowchart TD
     V -->|Yes| Y["Return the configured instance"]
     V -->|No| E{"Configured value is an AccessControl instance?"}
     E -->|No| N["Raise InvalidArgumentsException"]
-    E -->|Yes| F["Resolve lucid.db and loadRunner, then config.attach(db, runner)"]
+    E -->|Yes| F["Resolve lucid.db and createKitRunner, then config.attach(db, runner)"]
     F --> Y
 ```
 
-**Code references:** [Provider registration and boot](../providers/access_control_provider.ts), [service module](../services/main.ts), [attach](../src/define.ts), [loadRunner](../src/kit_transaction.ts).
+**Code references:** [Provider registration and boot](../providers/access_control_provider.ts), [service module](../services/main.ts), [attach](../src/define.ts), [createKitRunner](../src/kit_transaction.ts).

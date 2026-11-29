@@ -21,14 +21,3 @@
 The release is a GitHub prerelease with the tarball attached; its notes
 carry the install command and the SHA-256. `pnpm release` runs the package gate locally.
 After publication, follow the release verification steps in [verification](verification.md).
-
-## Adopting the next Account Kit transaction API
-
-The current adapter in `src/kit_transaction.ts` targets the published Account Kit 0.8.0
-`/transaction` functions. When adopting the release that introduces `TransactionManager`,
-change the adapter and its callers to use a manager bound to the Lucid database for transaction
-execution and row locking. Supply an explicit timestamp to `sqlTimestamp(trx, at)` at the current
-timestamp call sites so they retain their existing sampling behavior. Update the exact peer, the
-dev archive, lockfiles and packed consumer together. Exercise nested transactions, SQLite write
-serialization and the PostgreSQL and MySQL row-locking paths with the new release. The current
-checks cover the released 0.8.0 contract.

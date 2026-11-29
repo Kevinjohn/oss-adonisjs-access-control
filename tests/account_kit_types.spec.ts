@@ -1,9 +1,9 @@
 import { test } from '@japa/runner'
 import type { AccountKitConfig } from '@kevinjohn/adonisjs-account-kit'
-import { withInvitationEvidence } from '@kevinjohn/adonisjs-account-kit/admission'
+import { withInvitationEvidence } from '@kevinjohn/adonisjs-account-admission'
 import { accessControlKitCallbacks } from '../src/account_kit/main.ts'
 
-test('composes callback functions with Account Kit 0.8.0', ({ expectTypeOf }) => {
+test('composes callback functions with Account Kit 0.11', ({ expectTypeOf }) => {
   const kitCallbacks = accessControlKitCallbacks({ admission: false })
 
   type CallbackConfig = Pick<

@@ -25,10 +25,12 @@ planning application; the links point at its code at revision `68b353794`.
 
 ```ts
 import db from '@adonisjs/lucid/services/db'
-import { transaction } from '@kevinjohn/adonisjs-account-kit/transaction'
+import { TransactionManager } from '@kevinjohn/adonisjs-account-kit/transaction'
+
+const transactions = new TransactionManager(db)
 import accessControl from '@kevinjohn/adonisjs-access-control/services/main'
 
-const teamId = await transaction(db, async (trx) => {
+const teamId = await transactions.run(async (trx) => {
   const [team] = await trx.table('teams').returning('id').insert({ name })
   const id = typeof team === 'object' ? team.id : team
   await accessControl.memberships.createFirstMember({ scopeId: id, userId: user.id, trx })
@@ -43,7 +45,7 @@ the [memberships guide](../guide/memberships.md#transactions-and-locks) says why
 ## Delete a team
 
 ```ts
-await transaction(db, async (trx) => {
+await transactions.run(async (trx) => {
   await accessControl.memberships.removeAllForScope({ scopeId, actor: { id: user.id }, trx })
   await trx.from('teams').where('id', scopeId).delete()
 })
@@ -367,10 +369,12 @@ check permission keys with a Bouncer built for it, so the check and the writes s
 ```ts
 import { Bouncer } from '@adonisjs/bouncer'
 import db from '@adonisjs/lucid/services/db'
-import { transaction } from '@kevinjohn/adonisjs-account-kit/transaction'
+import { TransactionManager } from '@kevinjohn/adonisjs-account-kit/transaction'
+
+const transactions = new TransactionManager(db)
 import accessControl from '#config/access_control'
 
-await transaction(db, async (trx) => {
+await transactions.run(async (trx) => {
   const membership = await accessControl.memberships.find(scopeId, user.id, trx)
   const bouncer = new Bouncer(
     user,

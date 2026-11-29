@@ -1,7 +1,9 @@
 // Specification section 9: the Account Kit callbacks over a booted application.
 import { test } from '@japa/runner'
-import type { AccountUser, Invitation, Trx } from '@kevinjohn/adonisjs-account-kit'
-import { withInvitationEvidence } from '@kevinjohn/adonisjs-account-kit/admission'
+import type { AccountUser, Invitation } from '@kevinjohn/adonisjs-account-kit'
+import { AccountAdmission, withInvitationEvidence } from '@kevinjohn/adonisjs-account-admission'
+import AdmissionProvider from '@kevinjohn/adonisjs-account-admission/admission_provider'
+import { TransactionManager } from '@kevinjohn/adonisjs-account-kit/transaction'
 import { accessControlKitCallbacks } from '../src/account_kit/main.ts'
 import type { MembershipChange } from '../src/types.ts'
 import { bootTestApp, type TestApp } from './helpers/app.ts'
@@ -43,7 +45,8 @@ async function fixture(booted: TestApp) {
     idOf(await booted.db.table(booted.names.users).returning('id').insert({ name: 'u' }))
   const createScope = async () =>
     idOf(await booted.db.table(booted.names.scope).returning('id').insert({ name: 's' }))
-  const inTrx = <T>(run: (trx: Trx) => Promise<T>) => booted.db.transaction(run)
+  const transactions = new TransactionManager(booted.db)
+  const inTrx = transactions.run.bind(transactions)
   const countScopes = async () => {
     const [row] = await booted.db.from(booted.names.scope).count('* as total')
     return Number(row.total)
@@ -141,13 +144,17 @@ test.group('Account Kit callbacks: authorize (spec 9)', (group) => {
   }) => {
     const scope = await f.createScope()
     const owner = await f.createUser()
-    await f.inTrx(async (trx) => {
-      await f.access.memberships.createFirstMember({ scopeId: scope, userId: owner, trx })
-      assert.isTrue(
-        await callbacks.authorize.invite(user(owner), 'editor', { scope: String(scope), trx })
-      )
-      await trx.rollback()
-    })
+    await assert.rejects(
+      () =>
+        f.inTrx(async (trx) => {
+          await f.access.memberships.createFirstMember({ scopeId: scope, userId: owner, trx })
+          assert.isTrue(
+            await callbacks.authorize.invite(user(owner), 'editor', { scope: String(scope), trx })
+          )
+          throw new Error('rollback pending membership')
+        }),
+      /rollback pending membership/
+    )
     assert.isFalse(
       await callbacks.authorize.invite(user(owner), 'editor', { scope: String(scope) })
     )
@@ -492,7 +499,8 @@ test.group('Account Kit callbacks: admission (spec 9)', (group) => {
       permissions: { ...permissions, invitations: { manage: 'editor' } } as const,
     })
     f = await fixture(booted)
-    booted.app.container.bindValue('account_admission' as never, <never>{
+    new AdmissionProvider(booted.app).register()
+    booted.app.container.bindValue(AccountAdmission, <AccountAdmission>{
       async isAdmitted(userId: unknown, trx?: unknown) {
         asked.push([userId, trx !== undefined])
         return admitted
@@ -595,7 +603,7 @@ test.group('Account Kit callbacks: canonical scope keys (spec 5.1)', (group) => 
     )
     assert.equal(
       await codeOf(
-        booted.db.transaction((trx) =>
+        new TransactionManager(booted.db).run((trx) =>
           callbacks.onInvitationAccepted(
             user(invited),
             invitation({ id: 70, scope: scope.toUpperCase(), role: 'editor' }),
@@ -606,7 +614,7 @@ test.group('Account Kit callbacks: canonical scope keys (spec 5.1)', (group) => 
       'E_ACCESS_CONTROL_INVALID_INPUT'
     )
     assert.isNull(await access.memberships.find(scope, invited))
-    await booted.db.transaction((trx) =>
+    await new TransactionManager(booted.db).run((trx) =>
       callbacks.onInvitationAccepted(
         user(invited),
         invitation({ id: 71, scope, role: 'editor' }),
@@ -663,19 +671,19 @@ test('string invitation authorization uses exact stored scope spelling on both c
       'E_ACCESS_CONTROL_SCOPE_NOT_FOUND'
     )
     assert.isFalse(await callbacks.authorize.invite(user(owner), 'editor', { scope: 'missing' }))
-    await booted.db.transaction(async (trx) => {
-      assert.equal(
-        await codeOf(
+    const transactions = new TransactionManager(booted.db)
+    assert.equal(
+      await codeOf(
+        transactions.run((trx) =>
           callbacks.onInvitationAccepted(
             user(owner),
             invitation({ id: 103, scope: 'missing', role: 'editor' }),
             trx
           )
-        ),
-        'E_ACCESS_CONTROL_SCOPE_NOT_FOUND'
-      )
-      await trx.rollback()
-    })
+        )
+      ),
+      'E_ACCESS_CONTROL_SCOPE_NOT_FOUND'
+    )
     if (booted.db.connection().dialect.name !== 'postgres') {
       assert.equal(
         await codeOf(access.memberships.getMembershipInRequiredInvitationScope(alias.scope, owner)),
@@ -695,7 +703,7 @@ test('string invitation authorization uses exact stored scope spelling on both c
         .where({ scope_id: alias.scope, user_id: owner })
         .update({ scope_id: scope })
     }
-    await booted.db.transaction(async (trx) => {
+    await new TransactionManager(booted.db).run(async (trx) => {
       const pending = 'team_beta'
       await trx.table(booted.names.scope).insert({ id: pending, name: 'pending' })
       await access.memberships.createFirstMember({ scopeId: pending, userId: owner, trx })
@@ -721,7 +729,6 @@ test('string invitation authorization uses exact stored scope spelling on both c
           )
         )
       }
-      await trx.rollback()
     })
 
     await booted.db
