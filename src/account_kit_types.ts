@@ -1,13 +1,25 @@
 import type { AccountKitConfig, AuthorizationCallbacks } from '@kevinjohn/adonisjs-account-kit'
 
-/** Options of `accessControlKitCallbacks`. */
+/**
+ * Options of `accessControlKitCallbacks`.
+ *
+ * @example
+ * ```ts
+ * const options: AccessControlKitCallbackOptions = { admission: 'required' }
+ * const callbacks = accessControlKitCallbacks(options)
+ * ```
+ */
 export interface AccessControlKitCallbackOptions {
   /** Existing app callback to run after the package's, in the same transaction. */
   onInvitationAccepted?: AccountKitConfig['onInvitationAccepted']
   /** Existing app callback to run after the package removes memberships, in the same transaction. */
   onAccountDeletingTransaction?: AccountKitConfig['onAccountDeletingTransaction']
-  /** Set false to skip admission checks even when the admission provider is registered. */
-  admission?: boolean
+  /**
+   * `'required'` denies invitation authorization without the admission provider.
+   * `'optional'` (the default, also accepted as `true`) checks admission when registered.
+   * `false` authorizes solely through the Access Control membership and role rules.
+   */
+  admission?: 'required' | 'optional' | boolean
 }
 
 /** The callbacks to spread into `defineConfig` in `config/account_kit.ts`. */

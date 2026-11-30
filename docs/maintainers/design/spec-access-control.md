@@ -543,7 +543,7 @@ packed consumer tests a cross-user membership write with the `trx` supplied by
 
 ### 4.3 Transactions
 
-- Membership writes accept `trx?: Trx`. Without it, they run in Account Kit's
+- Membership writes and `listForScope` accept `trx?: Trx`. Without it, they run in Account Kit's
   `TransactionManager.run(fn)`. Pass a transaction from that API or an Account Kit hook. The
   manager checks for the shared writer lock on SQLite.
 - Tests and `examples/consumer` create, on every database, the kit's `account_transaction_lock` table
@@ -641,8 +641,8 @@ otherwise a matching alias is `INVALID_INPUT` and a missing parent is `SCOPE_NOT
 
 ### 5.2 Ordinary operations (actor-authorized)
 
-For each write (`add`, `changeRole`, `setStatus`, `remove`, `leave`, `transferOwnership`; the three
-reads below do not lock): run in a transaction (4.3) → locks (4.2) → load the actor's membership in that scope
+For each write (`add`, `changeRole`, `setStatus`, `remove`, `leave`, `transferOwnership`):
+run in a transaction (4.3) → locks (4.2) → load the actor's membership in that scope
 through `trx`; missing or suspended → `FORBIDDEN` → apply `decideManagement`/`decideAssignment` rows that depend only
 on the actor (unknown actor role, `members:manage`) → only then check the target's existence (so a
 non-manager cannot probe membership by 404 versus 403) → remaining rule rows → write → event → return.
@@ -662,7 +662,8 @@ non-manager cannot probe membership by 404 versus 403) → remaining rule rows �
 - `listForScope`: `limit` default 25, max 100; ordered by `created_at asc, id asc`; cursor is
   base64url JSON `[createdAt, id]` like the kit's invitation cursor **[repo]**
   `src/invitation_cursor.ts:11`. Timestamps go through the kit's `sqlTimestamp`/`readTimestamp`.
-  `listForScope` does not lock.
+  In a single transaction it locks the actor's user row and the scope row, in that order, then
+  checks the actor's membership and reads the page. A missing scope returns `FORBIDDEN`.
 - `leave` does not require the leaving member to be active; a suspended member may leave. Route `leave`
   without the scope middleware, which refuses suspended members.
 - `transferOwnership` demotes the old owner to `roles[roles.length - 2]` (highest non-owner) and sets
@@ -838,8 +839,8 @@ Usage: `await bouncer.authorize('project:write')`, `await bouncer.allows('member
 export function accessControlKitCallbacks(options?: {
   /** Existing app callback to run after the package's, in the same transaction. */
   onInvitationAccepted?: AccountKitConfig['onInvitationAccepted']
-  /** Set false to skip admission checks even when the admission provider is registered. */
-  admission?: boolean
+  /** Required denies authorization if the admission provider is absent. */
+  admission?: 'required' | 'optional' | boolean
 }): {
   authorize: Required<
     Pick<AuthorizationCallbacks, 'invite' | 'manageInvitation' | 'listInvitations'>
@@ -865,9 +866,10 @@ Behaviour:
   never lock rows inside the kit's transaction.
 - The callbacks are created in `config/account_kit.ts`, before providers boot, so they resolve
   `AccessControl` lazily on every call (`app.container.make('access_control.manager')`), never at creation.
-- Admission is checked with `AccountAdmission.isAdmitted(userId, trx)` when
-  `app.container.hasBinding('admission')` is true at call time, unless `options.admission === false`.
-  The optional Account Admission package registers that binding.
+- The Account Admission package registers the `admission` binding. `'required'` denies authorization
+  if the binding is absent at call time. `'optional'`, `true` and an omitted option allow the
+  membership and role checks to suffice if the binding is absent. Both modes use
+  `AccountAdmission.isAdmitted(userId, trx)` when the binding exists. `false` skips that check.
 - **Acceptance failures fail the whole acceptance [decided].** `acceptInvitation` errors
   (`SCOPE_NOT_FOUND` for a deleted team, `UNKNOWN_ROLE`/`INVALID_INPUT` for a renamed or owner role,
   `ALREADY_MEMBER`) propagate and roll back the kit's acceptance transaction, matching #768's proposal.
@@ -981,7 +983,8 @@ Each milestone is one pull request, passes the gate, and lists its tests by name
   path; null-scope invitation ignored; acceptance with a deleted scope, a renamed role and an existing
   membership each fail the whole acceptance (no user created); deletion refused for an active owner,
   allowed otherwise with one `account_deleted` event per membership and the user row deleted; export shape; composition with `withInvitationEvidence`; callbacks
-  created before the provider boots still work; admission skipped when the provider is absent.
+  created before the provider boots still work; an absent provider denies required admission and
+  allows optional admission to rely on membership and role checks.
 - **M5:** configure on a fresh AdonisJS app with Account Kit writes every file, re-run is a no-op; the
   generated migration runs on SQLite, PostgreSQL and MySQL against `increments()` parents, and for
   `uuid` and `string` key types.

@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Set `admission: 'required'` on `accessControlKitCallbacks` to deny invitation authorization
+  when the Account Admission provider is missing. The default continues to check admission when
+  the provider is registered.
+- `memberships.listForScope` locks the actor's user row and then the scope row, checks permission
+  and fetches the page in one Account Kit transaction.
+
 ## 0.6.0 - 2026-11-30
 
 - Bump `@kevinjohn/adonisjs-account-kit` compatibility to `0.12.0`.

@@ -26,17 +26,19 @@ async function resolveAccessControl(): Promise<AccessControl> {
   return app.container.make('access_control.manager')
 }
 
-/** True when admission is off, the admission provider is absent, or the service admits the user. */
+type AdmissionMode = NonNullable<AccessControlKitCallbackOptions['admission']>
+
 async function checkAdmission({
   userId,
   trx,
-  enabled,
+  mode,
 }: {
   userId: UserKey
   trx: Trx | undefined
-  enabled: boolean
+  mode: AdmissionMode
 }): Promise<boolean> {
-  if (!enabled || !app.container.hasBinding(admissionBinding)) return true
+  if (mode === false) return true
+  if (!app.container.hasBinding(admissionBinding)) return mode === 'optional' || mode === true
   const admission = (await app.container.make(admissionBinding)) as AdmissionService
   return admission.isAdmitted(userId, trx)
 }
@@ -62,7 +64,7 @@ interface InvitationSubject {
 }
 
 interface InvitationManagementSubject extends InvitationSubject {
-  admission: boolean
+  admission: AdmissionMode
 }
 
 /** The actor's active membership in `scope`, read through `trx` without locking; null otherwise. */
@@ -96,7 +98,7 @@ async function getInvitationManagerMembership(
 ): Promise<Membership | null> {
   const membership = await getActiveMembership({ actor, scope, trx }, access)
   if (membership === null || !access.can(membership.role, 'invitations:manage')) return null
-  if (!(await checkAdmission({ userId: actor.id, trx, enabled: admission }))) return null
+  if (!(await checkAdmission({ userId: actor.id, trx, mode: admission }))) return null
   return membership
 }
 
@@ -122,7 +124,7 @@ async function checkInvitationPermission({
  *
  * export default defineConfig({
  *   ...accountOptions,
- *   ...accessControlKitCallbacks(),
+ *   ...accessControlKitCallbacks({ admission: 'required' }),
  * })
  * ```
  */
@@ -139,7 +141,7 @@ class AccountKitCallbacks implements AccessControlKitCallbacks {
   readonly exportAccountData: AccessControlKitCallbacks['exportAccountData']
 
   constructor(options: AccessControlKitCallbackOptions) {
-    const admission = options.admission !== false
+    const admission = options.admission ?? 'optional'
     this.authorize = {
       async invite(actor, role, context) {
         return checkInvitationPermission({

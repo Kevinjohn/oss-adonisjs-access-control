@@ -118,11 +118,67 @@ test.group('locks: order and scope existence (spec 4.2)', (group) => {
     ])
   })
 
-  test('a missing scope row is SCOPE_NOT_FOUND after the lock', async ({ assert }) => {
+  test('a missing scope row is reported to trusted calls and concealed from listing actors', async ({
+    assert,
+  }) => {
     const u = await f.createUser()
     assert.equal(
       await codeOf(f.memberships.createFirstMember({ scopeId: 404, userId: u })),
       'E_ACCESS_CONTROL_SCOPE_NOT_FOUND'
+    )
+    assert.equal(
+      await codeOf(f.memberships.listForScope({ actor: actor(u), scopeId: 404 })),
+      'E_ACCESS_CONTROL_FORBIDDEN'
+    )
+  })
+
+  test('listForScope locks the actor and scope in caller and package transactions', async ({
+    assert,
+  }) => {
+    const scopeId = await f.createScope()
+    const otherScopeId = await f.createScope()
+    const owner = await f.createUser()
+    const admin = await f.createUser()
+    await f.memberships.createFirstMember({ scopeId, userId: owner })
+    await f.memberships.createFirstMember({ scopeId: otherScopeId, userId: owner })
+    const calls = recordLocks(f)
+    const expectedLocks = [
+      [f.names.users, admin],
+      [f.names.scope, scopeId],
+    ]
+    await f.runner.transaction(f.db, async (trx) => {
+      await f.config.memberships.add({
+        actor: actor(owner),
+        scopeId,
+        userId: admin,
+        role: 'admin',
+        trx,
+      })
+      calls.length = 0
+      const membershipReads: number[] = []
+      const capture = ({ sql }: { sql: string }) => {
+        if (sql.includes(f.names.memberships)) membershipReads.push(calls.length)
+      }
+      const client = trx.getReadClient()
+      client.on('query', capture)
+      try {
+        const page = await f.config.memberships.listForScope({ actor: actor(admin), scopeId, trx })
+        assert.deepEqual(calls, expectedLocks)
+        assert.deepEqual(membershipReads, [2, 2])
+        assert.sameMembers(
+          page.items.map(({ userId }) => userId),
+          [owner, admin]
+        )
+      } finally {
+        client.off('query', capture)
+      }
+    })
+    calls.length = 0
+    const page = await f.config.memberships.listForScope({ actor: actor(admin), scopeId })
+    assert.deepEqual(calls, expectedLocks)
+    assert.sameMembers(
+      page.items.map(({ userId }) => userId),
+      [owner, admin]
     )
   })
 
@@ -332,6 +388,7 @@ test.group('keys: case-insensitive string keys (MySQL default collation)', () =>
         exported.memberships.map((m) => [m.scopeId, m.role]),
         [[scope, 'admin']]
       )
+      assert.deepEqual(calls, [])
       const page = await f.config.memberships.listForScope({
         actor: actor(upper(owner)),
         scopeId: upper(scope),
@@ -343,6 +400,11 @@ test.group('keys: case-insensitive string keys (MySQL default collation)', () =>
           [scope, other],
         ]
       )
+      assert.deepEqual(calls, [
+        [f.names.users, owner],
+        [f.names.scope, scope],
+      ])
+      calls.length = 0
       await f.runner.transaction(f.db, async (trx) => {
         const member = await f.config.memberships.authorize({
           scopeId: upper(scope),

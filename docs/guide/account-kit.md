@@ -11,7 +11,7 @@ membership, account deletion removes memberships, and the data export includes t
 import { defineConfig } from '@kevinjohn/adonisjs-account-kit'
 import { accessControlKitCallbacks } from '@kevinjohn/adonisjs-access-control/account-kit'
 
-const kitCallbacks = accessControlKitCallbacks()
+const kitCallbacks = accessControlKitCallbacks({ admission: 'optional' })
 
 export default defineConfig({
   // ...
@@ -74,10 +74,20 @@ const kitCallbacks = accessControlKitCallbacks({
 
 ## Admission
 
-When the standalone [Account Admission](https://github.com/Kevinjohn/oss-adonisjs-account-admission)
-provider is registered, each invitation `authorize` callback also asks
-`AccountAdmission.isAdmitted(actor.id, trx)` and refuses an actor who is not admitted. Pass
-`admission: false` to skip that check. Without the admission provider nothing is asked.
+When your application gates invitations with [Account Admission](https://github.com/Kevinjohn/oss-adonisjs-account-admission),
+register its provider and require admission in `config/account_kit.ts`:
+
+```ts
+const kitCallbacks = accessControlKitCallbacks({ admission: 'required' })
+```
+
+In required mode, all three invitation authorization callbacks deny the request if the provider
+is missing. With the provider registered, the callbacks also require
+`AccountAdmission.isAdmitted(actor.id, trx)` to return true.
+
+Use `admission: 'optional'` (the default, also written as `admission: true`) to check admission
+whenever the provider is registered and otherwise apply the membership and role rules alone.
+With `admission: false`, the callbacks always use the membership and role rules alone.
 
 With admission evidence enabled, compose Account Admission's helper around the package callback so the
 evidence row and the membership are written in one transaction:

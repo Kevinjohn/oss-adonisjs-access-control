@@ -11,6 +11,7 @@ import { codeOf, permissions } from './helpers/fixture.ts'
 
 // Created before any application exists, as config/account_kit.ts does.
 const callbacks = accessControlKitCallbacks()
+const admissionRequired = accessControlKitCallbacks({ admission: 'required' })
 const changes: MembershipChange<string>[] = []
 
 function user(id: number): AccountUser {
@@ -67,6 +68,25 @@ test.group('Account Kit callbacks: authorize (spec 9)', (group) => {
     })
     f = await fixture(booted)
     return () => booted.close()
+  })
+
+  test('required admission denies all invitation callbacks without the provider', async ({
+    assert,
+  }) => {
+    const scope = await f.createScope()
+    const owner = await f.createUser()
+    await f.access.memberships.createFirstMember({ scopeId: scope, userId: owner })
+    const actor = user(owner)
+    const context = { scope: String(scope) }
+    const inv = invitation({ id: 1, scope: context.scope, role: 'editor' })
+
+    assert.isFalse(await admissionRequired.authorize.invite(actor, 'editor', context))
+    assert.isFalse(await admissionRequired.authorize.manageInvitation(actor, inv))
+    assert.isFalse(await admissionRequired.authorize.listInvitations(actor, context))
+    for (const admission of ['optional', true] as const) {
+      const { authorize } = accessControlKitCallbacks({ admission })
+      assert.isTrue(await authorize.invite(actor, 'editor', context))
+    }
   })
 
   test('invite: allowed per rank, denied for the owner role, unknown roles and ranks above the actor', async ({
@@ -537,7 +557,7 @@ test.group('Account Kit callbacks: admission (spec 9)', (group) => {
   let booted: TestApp
   let f: Awaited<ReturnType<typeof fixture>>
   let admitted = true
-  const asked: Array<[unknown, boolean]> = []
+  const asked: Array<[unknown, unknown]> = []
   group.setup(async () => {
     booted = await bootTestApp({
       permissions: { ...permissions, invitations: { manage: 'editor' } } as const,
@@ -546,7 +566,7 @@ test.group('Account Kit callbacks: admission (spec 9)', (group) => {
     new AdmissionProvider(booted.app).register()
     booted.app.container.bindValue(AccountAdmission, <AccountAdmission>{
       async isAdmitted(userId: unknown, trx?: unknown) {
-        asked.push([userId, trx !== undefined])
+        asked.push([userId, trx])
         return admitted
       },
     })
@@ -575,8 +595,44 @@ test.group('Account Kit callbacks: admission (spec 9)', (group) => {
     assert.lengthOf(asked, 0)
     await f.inTrx(async (trx) => {
       await callbacks.authorize.invite(user(owner), 'editor', { ...context, trx })
+      assert.equal(asked[0]?.[0], owner)
+      assert.strictEqual(asked[0]?.[1], trx)
     })
-    assert.deepEqual(asked, [[owner, true]])
+    assert.lengthOf(asked, 1)
+  })
+
+  test('required admission checks each callback through the given transaction', async ({
+    assert,
+  }) => {
+    const scope = await f.createScope()
+    const owner = await f.createUser()
+    await f.access.memberships.createFirstMember({ scopeId: scope, userId: owner })
+    const actor = user(owner)
+    const inv = invitation({ id: 51, scope: String(scope), role: 'editor' })
+    await f.inTrx(async (trx) => {
+      const context = { scope: String(scope), trx }
+      for (const decision of [true, false]) {
+        admitted = decision
+        asked.length = 0
+        assert.strictEqual(
+          await admissionRequired.authorize.invite(actor, 'editor', context),
+          decision
+        )
+        assert.strictEqual(
+          await admissionRequired.authorize.manageInvitation(actor, inv, context),
+          decision
+        )
+        assert.strictEqual(
+          await admissionRequired.authorize.listInvitations(actor, context),
+          decision
+        )
+        assert.lengthOf(asked, 3)
+        for (const [userId, checkedTrx] of asked) {
+          assert.equal(userId, owner)
+          assert.strictEqual(checkedTrx, trx)
+        }
+      }
+    })
   })
 
   test('a non-member is denied before admission is consulted; an editor with the key cannot invite above its rank', async ({

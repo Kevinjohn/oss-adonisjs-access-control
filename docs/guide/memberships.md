@@ -64,7 +64,9 @@ whether someone is a member from a 404 versus a 403.
 | `transferOwnership` | `{ actor, scopeId, toUserId, trx? }`        | nothing    | `membership.ownership_transferred` |
 
 - `listForScope` requires `members:list`, pages by `created_at` then `id` with an opaque cursor,
-  and accepts a `limit` from 1 to 100 (default 25). Each page returns `{ items, nextCursor }`.
+  and accepts a `limit` from 1 to 100 (default 25). Authorization and page retrieval share one
+  transaction. An inaccessible or missing scope returns `E_ACCESS_CONTROL_FORBIDDEN`.
+  Each page returns `{ items, nextCursor }`.
   Use `nextCursor` as the next call's `cursor`. It is `null` on the last or an empty page, where
   an empty page has `items: []`.
 - `add` requires the user row to exist (`USER_NOT_FOUND`) and no existing membership
@@ -132,12 +134,13 @@ record's fields.
 ## Transactions and locks
 
 Writes lock the user rows involved first, ascending by the string form of their keys, then the
-scope rows, ascending. Every package operation and every Account Kit callback keeps this order, so
-two writers never wait on each other in a cycle. On SQLite the package shares Account Kit's
-`account_transaction_lock` row, so package writes and kit writes serialise.
+scope rows, ascending. `listForScope` follows the same order, locking the actor's user row and
+then the scope row before checking permission and fetching the page. On SQLite these operations
+share Account Kit's `account_transaction_lock` row with kit writes.
 
-Pass your own `trx` to run a membership change inside a larger transaction; the package then
-locks and writes through it and leaves commit and rollback to you. Three rules keep that safe:
+Pass your own `trx` to list a scope's memberships or change memberships inside a larger
+transaction. The package uses it for locks and queries and leaves commit and rollback to you.
+Follow these rules:
 
 - Start `trx` with the kit's runner, `TransactionManager.run(callback)` from
   `@kevinjohn/adonisjs-account-kit/transaction`, not with `db.transaction()`. The runner sets the

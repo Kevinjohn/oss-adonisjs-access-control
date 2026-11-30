@@ -432,7 +432,10 @@ export class MembershipService<Role extends string = string> {
 
   /**
    * Pages a scope's memberships in `created_at, id` order for an actor with `members:list`.
-   * Returns `{ items, nextCursor }` for every page, including an empty page. Does not lock.
+   * Locks the actor and scope before checking permission and fetching the page in one transaction.
+   * Returns `{ items, nextCursor }` for every page, including an empty page.
+   *
+   * @throws {AggregateError} When work and cleanup both fail, or multiple cleanup steps fail in a package-owned transaction.
    *
    * @example
    * ```ts
@@ -452,35 +455,46 @@ export class MembershipService<Role extends string = string> {
         'access-control: limit must be an integer from 1 to 100'
       )
     const cursor = input.cursor === undefined ? null : decodeCursor(input.cursor)
-    const client = this.#resolveQueryClient(input.trx)
-    const scopeId = await this.#resolveStoredScopeId(client, normalizedScope)
-    const actorId = await this.#resolveStoredUserId(client, normalizedActor)
-    const actor = await this.#read(client, scopeId, actorId)
-    if (!actor || actor.status !== 'active' || !this.#access.can(actor.role, 'members:list'))
-      throw new E_ACCESS_CONTROL_FORBIDDEN()
-    const query = client.from(this.#table).where('scope_id', scopeId)
-    if (cursor) {
-      const after = this.#runner.sqlTimestamp(client, this.#runner.readTimestamp(cursor.createdAt)!)
-      query.where((sub) => {
-        sub
-          .where('created_at', '>', after)
-          .orWhere((same) => same.where('created_at', after).where('id', '>', cursor.id))
-      })
-    }
-    const rows = (await query
-      .orderBy([
-        { column: 'created_at', order: 'asc' },
-        { column: 'id', order: 'asc' },
-      ])
-      .limit(limit + 1)) as Row[]
-    const items = rows.slice(0, limit).map((row) => this.#toMembership(row))
-    const last = rows.length > limit ? rows[limit - 1] : null
-    return {
-      items,
-      nextCursor: last
-        ? encodeCursor(this.#runner.readTimestamp(last.created_at)!.toUTC().toISO()!, last.id)
-        : null,
-    }
+    return this.#run(input.trx, async (trx) => {
+      const {
+        scopeId,
+        userIds: [actorId],
+      } = await this.#resolveStoredKeys(trx, normalizedScope, [normalizedActor])
+      try {
+        await this.#lock(trx, scopeId, [actorId])
+      } catch (error) {
+        // Keep the scope's existence private from an actor who cannot list its members.
+        if (error instanceof E_ACCESS_CONTROL_SCOPE_NOT_FOUND)
+          throw new E_ACCESS_CONTROL_FORBIDDEN()
+        throw error
+      }
+      const actor = await this.#read(trx, scopeId, actorId)
+      if (!actor || actor.status !== 'active' || !this.#access.can(actor.role, 'members:list'))
+        throw new E_ACCESS_CONTROL_FORBIDDEN()
+      const query = trx.from(this.#table).where('scope_id', scopeId)
+      if (cursor) {
+        const after = this.#runner.sqlTimestamp(trx, this.#runner.readTimestamp(cursor.createdAt)!)
+        query.where((sub) => {
+          sub
+            .where('created_at', '>', after)
+            .orWhere((same) => same.where('created_at', after).where('id', '>', cursor.id))
+        })
+      }
+      const rows = (await query
+        .orderBy([
+          { column: 'created_at', order: 'asc' },
+          { column: 'id', order: 'asc' },
+        ])
+        .limit(limit + 1)) as Row[]
+      const items = rows.slice(0, limit).map((row) => this.#toMembership(row))
+      const last = rows.length > limit ? rows[limit - 1] : null
+      return {
+        items,
+        nextCursor: last
+          ? encodeCursor(this.#runner.readTimestamp(last.created_at)!.toUTC().toISO()!, last.id)
+          : null,
+      }
+    })
   }
 
   /**
