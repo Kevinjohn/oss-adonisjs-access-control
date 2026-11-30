@@ -2,6 +2,8 @@
 
 Release baseline: Access Control v0.6.0 (`8236eaa`) with Account Kit v0.12.0 (`3f6802b`). The catalogue covers 31 existing actions across configuration, membership and role APIs, provider services, middleware, diagnostics, client membership summaries and Account Kit integration.
 
+Invitation authorization and scope member listing were refreshed against Access Control main at `1308d734` (PR #207).
+
 ## Index
 
 | Story                                                            | Action                                            | Status   |
