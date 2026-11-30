@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.6.0 - 2026-11-30
+
 - Bump `@kevinjohn/adonisjs-account-kit` compatibility to `0.12.0`.
 - Breaking: rename the `configure` flag `--migration-path` to `--migration-directory`.
 - Export the base exception class `E_ACCESS_CONTROL` under `errors` so callers can match any
