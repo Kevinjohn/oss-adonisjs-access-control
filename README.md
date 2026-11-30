@@ -4,49 +4,52 @@
 [![Node.js 24+](https://img.shields.io/badge/node-%3E%3D24-339933)](package.json)
 [![AdonisJS 7](https://img.shields.io/badge/AdonisJS-7-5a45ff)](https://adonisjs.com)
 
-> Pre-release. Installed from GitHub releases; not on npm.
+> Pre-release (`0.6.0`). Installed from GitHub releases; not published to npm.
 
-## What you get
+Team authorisation for AdonisJS 7 applications built on
+[Account Kit](https://github.com/Kevinjohn/oss-adonisjs-account-kit):
 
-Access Control adds team memberships and a ranked role matrix to an AdonisJS 7 application built
-on Account Kit. It sits between identity (Account Kit) and record-level rules (your Bouncer
-policies).
+- Scoped team memberships
+- A ranked role matrix in code
+- Generated Bouncer abilities
 
-- Roles and `resource:operation` permission keys declared in code, checked at compile time.
-- Memberships per team with a role and a status, with the management rules enforced in one
-  locking process on every database.
-- Optional owner role with atomic ownership transfer.
-- Scope middleware and generated Bouncer abilities for the current request's membership.
-- Account Kit callbacks for scoped invitations, account deletion and data export.
+Access Control sits cleanly between identity (Account Kit) and record-level rules (your own Bouncer
+policies). Instead of scattering `if (member.role === 'admin' || member.role === 'owner')` checks
+and ad-hoc owner-transfer locks across controllers, you declare your role ladder and
+`resource:operation` matrix once in code and authorise through AdonisJS Bouncer.
+
+## Why use it
+
+- **Typed role ladder in code.** Declare roles from lowest to highest and map each
+  `resource:operation` permission to a minimum role — checked at compile time.
+- **Safe membership mutations.** Role changes, removals, suspensions and optional atomic ownership
+  transfer run through one locking path on SQLite, PostgreSQL and MySQL so you cannot orphan a team
+  or escalate past your own rank.
+- **Native Bouncer integration.** Scope middleware loads the request's membership and exposes
+  generated abilities (`await bouncer.authorize('project:write')`).
+- **Account Kit lifecycle hooks.** Plugs into scoped invitations, account deletion and data export.
 
 ## Install
 
-Access Control requires Node.js 24+, AdonisJS 7 and Account Kit `0.12.0`. It uses
-Account Kit's transaction manager and scoped invitation hooks.
-For a registry-published package, `node ace add @kevinjohn/adonisjs-access-control --package-manager=pnpm`
-would install and configure it. Access Control ships as a GitHub release archive, and Ace uses
-the add argument as the module name for its configure step. Install the archive with pnpm, then
-configure it by package name.
+Requires Node.js 24+, AdonisJS 7, Lucid 22 and Account Kit `0.12.0`
+([0.6.0 release notes](https://github.com/Kevinjohn/oss-adonisjs-access-control/releases/tag/v0.6.0)):
 
 ```sh
 pnpm add https://github.com/Kevinjohn/oss-adonisjs-access-control/releases/download/v0.6.0/kevinjohn-adonisjs-access-control-0.6.0.tgz
 node ace configure @kevinjohn/adonisjs-access-control --scope-table=teams
+node ace migration:run
 ```
 
-The release asset is `kevinjohn-adonisjs-access-control-0.6.0.tgz`; verify it against the SHA-256
-in the [release notes](https://github.com/Kevinjohn/oss-adonisjs-access-control/releases/tag/v0.6.0).
+`configure` writes `config/access_control.ts`, publishes the memberships migration, registers the
+provider and Ace commands in `adonisrc.ts`, and adds the named `scope` middleware in
+`start/kernel.ts`. Run `node ace access-control:doctor` after wiring Bouncer and Account Kit
+callbacks (see [setup](docs/guide/setup.md)).
 
-## What configure changes
+## Quick example
 
-Configure writes `config/access_control.ts`, publishes the memberships migration and registers
-the provider and the Ace command loader in `adonisrc.ts`. It also registers the named `scope`
-middleware in `start/kernel.ts`. The command prints the remaining Bouncer and Account Kit wiring
-steps. It skips existing configuration and migration files.
-
-## Configuration
+Define your role matrix in `config/access_control.ts`:
 
 ```ts
-// config/access_control.ts (written by configure)
 import { defineConfig } from '@kevinjohn/adonisjs-access-control'
 
 export default defineConfig({
@@ -62,74 +65,48 @@ export default defineConfig({
 })
 ```
 
-## Usage
+Protect a scoped route (always run Account Kit's middleware before `scope`; `middleware.auth()`
+alone skips credential-revision and activation checks):
 
 ```ts
-// start/routes.ts: Account Kit's middleware (credential revision, active account or admission)
-// runs before `scope`; `middleware.auth()` alone skips those checks.
+// start/routes.ts
 router
   .put('/teams/:scopeId/projects/:id', [ProjectsController, 'update'])
   .use([kitAccount.handle.bind(kitAccount), middleware.scope()])
-// in the controller
+
+// app/controllers/projects_controller.ts
 await bouncer.authorize('project:write')
 ```
 
-`kitAccount` is Account Kit's `ManagedAccountMiddleware` built in `start/routes.ts`. The
-[Bouncer guide](docs/guide/bouncer.md) shows the middleware setup, including Account Admission.
-Build the request's Bouncer from `#config/access_control` for typed permission keys.
+Handle refusals via `errors` (`import { errors } from '@kevinjohn/adonisjs-access-control'`, e.g.
+`error instanceof errors.E_ACCESS_CONTROL_FORBIDDEN`); see the
+[error reference](docs/reference/errors.md).
 
-The [getting started guide](docs/guide/getting-started.md) walks from install to this route and
-the first member; the [setup guide](docs/guide/setup.md) covers the two manual steps (the Bouncer
-initializer and the Account Kit callbacks) and `node ace access-control:doctor`.
+## Companion ecosystem
 
-## Documentation
+| Package                                                                                                | Role                                                                |
+| ------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------- |
+| [Account Kit](https://github.com/Kevinjohn/oss-adonisjs-account-kit)                                   | Core account lifecycle (required peer `0.12.0`)                     |
+| [Account Admission](https://github.com/Kevinjohn/oss-adonisjs-account-admission)                       | Domain allowlists, invitation evidence and approval queues          |
+| **Access Control**                                                                                     | Team memberships, ranked roles and Bouncer abilities (this package) |
+| [Confirm Action with Password](https://github.com/Kevinjohn/oss-adonisjs-confirm-action-with-password) | Step-up password confirmation for sensitive operations              |
+| [Masquerade](https://github.com/Kevinjohn/oss-adonisjs-masquerade)                                     | Time-bounded support impersonation                                  |
+| [Starter Examples](https://github.com/Kevinjohn/oss-adonisjs-starter-examples)                         | Runnable AdonisJS 7 apps combining these packages                   |
 
-- [Getting started](docs/guide/getting-started.md): install and protect a first scoped route.
-- [Guides](docs/README.md#guides): setup, roles, rules, memberships, Bouncer, Account Kit, the
-  client membership summary, changing roles and adoption.
-- [Recipes](docs/recipes/index.md): team creation and deletion, members pages, error mapping,
-  single-scope applications and more.
-- [API reference](docs/reference/README.md): supported imports and generated signatures.
-- [Errors](docs/reference/errors.md): every error code, its status and whether a user can reach it.
-- [Troubleshooting](docs/guide/troubleshooting.md): common symptoms, causes and fixes.
-- [Technical contract](docs/maintainers/design/spec-access-control.md)
-- [Notes for coding agents](README-AGENTS.md)
+## Where to go next
 
-## Errors
-
-Handle a specific refusal through the root `errors` namespace.
-
-```ts
-import { errors } from '@kevinjohn/adonisjs-access-control'
-
-if (error instanceof errors.E_ACCESS_CONTROL_FORBIDDEN) {
-  // Render the application's permission-denied response.
-}
-```
-
-AdonisJS renders uncaught package exceptions with their HTTP status and
-`{ errors: [{ code, message }] }`. See the [error reference](docs/reference/errors.md) for codes
-and translation keys.
+- **Docs site**: [kevinjohn.github.io/oss-adonisjs-access-control](https://kevinjohn.github.io/oss-adonisjs-access-control/) ([getting started](docs/guide/getting-started.md), [setup](docs/guide/setup.md), [Bouncer guide](docs/guide/bouncer.md), [recipes](docs/recipes/index.md), [API reference](docs/reference/README.md)).
+- **User stories**: [user-stories/README.md](user-stories/README.md) — source-reviewed role rules,
+  membership lifecycles and Mermaid diagrams.
+- **Coding agents**: [README-AGENTS.md](README-AGENTS.md) — package invariants, contracts and source
+  map.
+- **Project files**: [DECISIONS.md](DECISIONS.md), [CHANGELOG.md](CHANGELOG.md),
+  [CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md).
 
 ## Tested against
 
-|                         | Every pull request | Weekly, matching PRs, and manual runs   |
-| ----------------------- | ------------------ | --------------------------------------- |
-| Node.js                 | 24                 | 24                                      |
-| AdonisJS core           | locked version     | lowest supported (7.0.0) and latest 7.x |
-| Lucid                   | locked version     | lowest supported and latest 22.x        |
-| SQLite (better-sqlite3) | yes                | yes                                     |
-| PostgreSQL 16           | yes                | yes                                     |
-| MySQL 8.4               | yes                | no                                      |
-
-## User stories
-
-See the [user story catalogue](user-stories/README.md) for source-reviewed roles, scope enforcement, membership lifecycle, Account Kit callbacks and operator setup.
-
-## Contributing
-
-Bug reports and documentation fixes are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) before
-opening a pull request. Report vulnerabilities privately as described in [SECURITY.md](SECURITY.md).
+CI tests Node.js 24 and AdonisJS 7 (locked, minimum and latest peer versions) against SQLite,
+PostgreSQL 16 and MySQL 8.4.
 
 ## License
 
