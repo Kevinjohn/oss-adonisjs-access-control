@@ -43,8 +43,12 @@ test.group('provider and service (spec 1.7, 5)', () => {
     }
   })
 
-  test('boot fails early when the config is not a defineAccessControl result', async () => {
-    await rejects(bootTestApp({ accessControl: { roles: ['viewer'] } }), InvalidArgumentsException)
+  test('boot fails early when the config is not a defineConfig result', async () => {
+    await rejects(
+      bootTestApp({ accessControl: { roles: ['viewer'] } }),
+      (error: unknown) =>
+        error instanceof InvalidArgumentsException && error.message.includes('defineConfig()')
+    )
   })
 
   test('without the provider the config stays detached', async ({ assert }) => {

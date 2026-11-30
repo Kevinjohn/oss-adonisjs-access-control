@@ -16,7 +16,7 @@ export default class AccessControlProvider {
       const config = this.app.config.get<unknown>('access_control')
       if (!(config instanceof AccessControl))
         throw new InvalidArgumentsException(
-          'access-control: config/access_control.ts must export the result of defineAccessControl()'
+          'access-control: config/access_control.ts must export the result of defineConfig()'
         )
       const db = await resolver.make('lucid.db')
       return config.attach(db, createKitRunner(db))

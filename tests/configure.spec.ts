@@ -256,7 +256,7 @@ test.group('configure (spec 11)', (group) => {
     }
   })
 
-  test('a first install blocked by a nested migration names the file and --migration-path', async ({
+  test('a first install blocked by a nested migration names the file and --migration-directory', async ({
     assert,
   }) => {
     const app = await freshApp()
@@ -271,13 +271,13 @@ test.group('configure (spec 11)', (group) => {
       assert.equal(refused.exitCode, 1, refused.logs.join('\n'))
       const message = refused.logs.join('\n')
       assert.include(message, `${tenant} sorts after the new`)
-      assert.include(message, '--migration-path')
+      assert.include(message, '--migration-directory')
       assert.deepEqual(await app.migrations(), [users, 'tenant'])
       assert.deepEqual(await readdir(join(directory, 'tenant')), [tenant.slice('tenant/'.length)])
       assert.deepEqual(await readdir(join(app.root, 'config')), ['account_kit.ts'])
       const nested = await app.run(
         '--scope-table=teams',
-        '--migration-path=database/migrations/tenant'
+        '--migration-directory=database/migrations/tenant'
       )
       assert.equal(nested.exitCode, 0, nested.logs.join('\n'))
       const written = await readdir(join(directory, 'tenant'))
@@ -352,13 +352,13 @@ test.group('configure (spec 11)', (group) => {
   }) => {
     const app = await freshApp()
     try {
-      const result = await app.run('--scope-table=teams', '--migration-path=database/custom')
+      const result = await app.run('--scope-table=teams', '--migration-directory=database/custom')
       assert.equal(result.exitCode, 0, result.logs.join('\n'))
       const files = await readdir(join(app.root, 'database/custom'))
       assert.lengthOf(files, 1)
       assert.match(files[0], /^\d+_access_control_create_memberships\.ts$/)
       assert.deepEqual(await app.migrations(), [])
-      const again = await app.run('--scope-table=teams', '--migration-path=database/custom')
+      const again = await app.run('--scope-table=teams', '--migration-directory=database/custom')
       assert.equal(again.exitCode, 0, again.logs.join('\n'))
       assert.deepEqual(await readdir(join(app.root, 'database/custom')), files)
     } finally {
@@ -373,7 +373,10 @@ test.group('configure (spec 11)', (group) => {
     try {
       await mkdir(join(app.root, 'database'), { recursive: true })
       await writeFile(join(app.root, 'database/migrations.ts'), '// app-owned\n')
-      const result = await app.run('--scope-table=teams', '--migration-path=database/migrations.ts')
+      const result = await app.run(
+        '--scope-table=teams',
+        '--migration-directory=database/migrations.ts'
+      )
       assert.equal(result.exitCode, 1, result.logs.join('\n'))
       assert.isTrue(
         result.logs.some((line) =>
@@ -504,7 +507,7 @@ test.group('configure (spec 11)', (group) => {
     assert.throws(
       () =>
         planMigrations(['1_membership.ts', 'prior/2_membership.ts'], ['membership'], 1000000000000),
-      /1_membership\.ts and prior\/2_membership\.ts both publish the released migration membership.*--migration-path/
+      /1_membership\.ts and prior\/2_membership\.ts both publish the released migration membership.*--migration-directory/
     )
     assert.throws(
       () =>
@@ -512,15 +515,15 @@ test.group('configure (spec 11)', (group) => {
           ['2999999999999_next.ts', '3000000000000_previous.ts'],
           ['previous', 'next']
         ),
-      /2999999999999_next\.ts sorts before 3000000000000_previous\.ts, which it depends on.*--migration-path/
+      /2999999999999_next\.ts sorts before 3000000000000_previous\.ts, which it depends on.*--migration-directory/
     )
     assert.throws(
       () => planMigrations(['2999999999999_next.ts'], ['previous', 'next']),
-      /2999999999999_next\.ts exists but the released migration previous it depends on does not.*--migration-path/
+      /2999999999999_next\.ts exists but the released migration previous it depends on does not.*--migration-directory/
     )
     assert.throws(
       () => planMigrations(['helpers.ts'], ['membership'], 1000000000000),
-      /helpers\.ts sorts after the new 1000000000000_membership\.ts.*--migration-path/
+      /helpers\.ts sorts after the new 1000000000000_membership\.ts.*--migration-directory/
     )
   })
 
