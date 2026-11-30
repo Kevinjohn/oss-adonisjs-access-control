@@ -45,7 +45,11 @@ test.group('errors: public exception classes (spec 6)', () => {
       E_ACCESS_CONTROL_CONFLICT: [409, 'The team changed while it was being deleted. Try again.'],
     }
 
-    assert.sameMembers(Object.keys(errors), ['E_ACCESS_CONTROL', ...Object.keys(expected)])
+    assert.sameMembers(Object.keys(errors), [
+      'AccessControlException',
+      'E_ACCESS_CONTROL',
+      ...Object.keys(expected),
+    ])
     assert.equal(new Set(Object.values(errors)).size, Object.keys(expected).length + 1)
     for (const code of Object.keys(expected) as AccessControlErrorCode[]) {
       const [status, message] = expected[code]
