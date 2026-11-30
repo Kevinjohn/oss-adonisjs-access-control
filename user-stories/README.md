@@ -1,6 +1,6 @@
 # User story catalogue
 
-Source baseline: `74a5d7358f7fc78727f5ff808bc5fa3ee7c12ac8` (origin/main). This refresh traces 31 existing actions across configuration, membership and role APIs, provider services, middleware, diagnostics, client membership summaries and the Account Kit 0.6.1 integration. The earlier November 2026 review ran 103 focused tests. The current catalogue refresh used source review.
+Release baseline: Access Control v0.6.0 (`8236eaa`) with Account Kit v0.12.0 (`3f6802b`). The catalogue covers 31 existing actions across configuration, membership and role APIs, provider services, middleware, diagnostics, client membership summaries and Account Kit integration.
 
 ## Index
 

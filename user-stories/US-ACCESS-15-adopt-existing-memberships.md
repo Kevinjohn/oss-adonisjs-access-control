@@ -12,7 +12,7 @@ As an application operator, I want to adopt existing membership data so that acc
 ## Acceptance criteria
 
 - Existing table shape and key types are compared with configured membership schema before cutover.
-- The application moves data and validates counts/keys/roles before switching reads and writes to package service.
+- The application moves data, reconciles counts, keys and roles, and runs the [installation diagnostics](US-ACCESS-22-diagnose-installation.md) before switching reads and writes to the package service.
 - The package does not silently infer or migrate arbitrary app-owned team/domain rules.
 
 ## User flow
@@ -22,7 +22,9 @@ flowchart TD
     A["Operator inventories existing membership table"] --> B["Map columns and key types to package schema"]
     B --> C{"Rows and roles reconcile?"}
     C -->|No| D["Correct data mapping before cutover"]
-    C -->|Yes| E["Switch app operations to package service"]
+    C -->|Yes| F{"Installation diagnostics pass?"}
+    F -->|No| G["Investigate findings or failed checks before cutover"]
+    F -->|Yes| E["Switch app operations to package service"]
 ```
 
 ## Code flow
@@ -36,10 +38,9 @@ flowchart TD
     C --> H["Host reconciles copied counts, keys and role mappings against old table"]
     H --> I{"Host copy reconciliation clean?"}
     I -->|No| F["Host corrects migration/data before cutover"]
-    I -->|Yes| D["AccessControlDoctor.run invokes runDoctor"]
-    D --> E{"Table/columns, unique pair, restrictive foreign keys, row, timestamp and version checks clean?"}
-    E -->|No| F
-    E -->|Yes| G["Host routes through scope/abilities and stops old-table writes"]
+    I -->|Yes| D["AccessControlDoctor.run checks schema, rows and the declared Account Kit version"]
+    D -->|Findings or unable to run| J["Host resolves diagnostic findings or startup/check errors"]
+    D -->|Clean report| G["Host routes through scope/abilities and stops old-table writes"]
 ```
 
-**Code references:** [Adoption instructions and host migration example](../docs/guide/adopting.md), [configureWith](../configure.ts), [published schema](../src/migration_schema.ts), [AccessControlDoctor](../commands/doctor.ts), [runDoctor](../src/doctor.ts).
+**Code references:** [Adoption guide](../docs/guide/adopting.md), [configureWith](../configure.ts), [published schema](../src/migration_schema.ts), [doctor flow](US-ACCESS-22-diagnose-installation.md#code-flow).
