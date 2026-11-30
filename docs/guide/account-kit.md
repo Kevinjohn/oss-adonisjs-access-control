@@ -27,11 +27,11 @@ look the `AccessControl` instance up on every call rather than at creation.
 
 ## Invitations
 
-| Callback                     | Answer                                                                                                                                                                                               |
-| ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `authorize.invite`           | True when the actor is an active member of `context.scope` with `invitations:manage`, the invited role is known, is not the owner role and ranks at or below the actor's, and the actor is admitted. |
-| `authorize.manageInvitation` | The same checks against the invitation's own scope and role.                                                                                                                                         |
-| `authorize.listInvitations`  | True when the actor is an active member of `context.scope` with `invitations:manage` and is admitted.                                                                                                |
+| Callback                     | Answer                                                                                                                                                                                                          |
+| ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `authorize.invite`           | True when the actor is an active member of `context.scope` with `invitations:manage`, the invited role is known, is not the owner role and ranks at or below the actor's, and the admission check below passes. |
+| `authorize.manageInvitation` | The same checks against the invitation's own scope and role.                                                                                                                                                    |
+| `authorize.listInvitations`  | True when the actor is an active member of `context.scope` with `invitations:manage` and the admission check below passes.                                                                                      |
 
 The checks read through the kit's transaction when one is given and never lock rows, so they
 cannot change the kit's lock order. An invitation without a scope is not a team invitation and is
@@ -51,7 +51,8 @@ with the account and invitation consumption if a later one fails.
 kit's acceptance transaction. A deleted scope, a role that no longer exists, the owner role or an
 existing membership makes the whole acceptance fail, so no account is created for an invitation
 that cannot be honoured. Invitations are stored grants: acceptance does not check the inviter
-again. An invitation without a scope creates nothing.
+again. An invitation without a scope skips membership creation and still calls any host callback
+supplied to `accessControlKitCallbacks`.
 
 An outstanding aliased invitation prevents acceptance of the matching batch, including when a
 different token for the same email starts it. Actor revoke and resend also deny that alias. Let
@@ -73,7 +74,8 @@ const kitCallbacks = accessControlKitCallbacks({
 
 ## Admission
 
-When the Account Admission provider is registered, every `authorize` callback also asks
+When the standalone [Account Admission](https://github.com/Kevinjohn/oss-adonisjs-account-admission)
+provider is registered, each invitation `authorize` callback also asks
 `AccountAdmission.isAdmitted(actor.id, trx)` and refuses an actor who is not admitted. Pass
 `admission: false` to skip that check. Without the admission provider nothing is asked.
 

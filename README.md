@@ -22,16 +22,16 @@ and ad-hoc owner-transfer locks across controllers, you declare your role ladder
 
 - **Typed role ladder in code.** Declare roles from lowest to highest and map each
   `resource:operation` permission to a minimum role — checked at compile time.
-- **Safe membership mutations.** Role changes, removals, suspensions and optional atomic ownership
-  transfer run through one locking path on SQLite, PostgreSQL and MySQL so you cannot orphan a team
-  or escalate past your own rank.
+- **Safe membership mutations.** Role changes, removals and suspensions enforce rank rules through a
+  locking path on SQLite, PostgreSQL and MySQL. Configure `ownerRole` to protect the scope's
+  sole active owner and enable atomic ownership transfer.
 - **Native Bouncer integration.** Scope middleware loads the request's membership and exposes
   generated abilities (`await bouncer.authorize('project:write')`).
 - **Account Kit lifecycle hooks.** Plugs into scoped invitations, account deletion and data export.
 
 ## Install
 
-Requires Node.js 24+, AdonisJS 7, Lucid 22 and Account Kit `0.12.0`
+Requires Node.js 24+, AdonisJS 7, Lucid 22, Bouncer 4 and Account Kit `0.12.0`
 ([0.6.0 release notes](https://github.com/Kevinjohn/oss-adonisjs-access-control/releases/tag/v0.6.0)):
 
 ```sh
