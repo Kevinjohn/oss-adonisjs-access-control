@@ -1,6 +1,6 @@
 # Recipes
 
-For combined applications, use the [four released starter apps](https://github.com/Kevinjohn/oss-adonisjs-starter-examples/tree/v0.18.0/apps) and the [Masquerade with Access Control recipe](https://github.com/Kevinjohn/oss-adonisjs-starter-examples/blob/v0.18.0/docs/cookbook/masquerade-with-access-control.md).
+For combined applications, see the historical v0.18.0 [starter apps](https://github.com/Kevinjohn/oss-adonisjs-starter-examples/tree/v0.18.0/apps) and the [Masquerade with Access Control recipe](https://github.com/Kevinjohn/oss-adonisjs-starter-examples/blob/v0.18.0/docs/cookbook/masquerade-with-access-control.md).
 
 Task-focused examples for common Access Control integrations. Recipes 6 to 11 come from adopting
 the package in [Capacity Lens](https://github.com/Kevinjohn/capacitylens), a single-company
@@ -122,17 +122,19 @@ routing through `/teams/:scopeId`. A `resolveScope` passed to the scope middlewa
 key synchronously, so it fits only when the id is already known, for example cached at boot.
 
 Invitations in such an application usually carry no scope. The package's Account Kit callbacks
-refuse and ignore unscoped invitations, so write `authorize` and `onInvitationAccepted` yourself:
-resolve the installation scope through the callback's `trx` and keep the checks the shipped
-callbacks provide:
+deny actor authorisation for unscoped invitations and skip membership creation on acceptance.
+Provide host `authorize` and `onInvitationAccepted` callbacks that resolve the installation scope
+through the supplied `trx` and preserve the checks used for scoped invitations.
 
 - For inviting and managing an invitation, load the actor's membership in that scope, require
   `status === 'active'`, require `invitations:manage`, and require a known non-owner invited role
   ranked no higher than the actor's role.
 - For listing invitations, require the same active membership and permission. There is no
   invited role to check for this operation.
-- If Account Kit admission is enabled, require the actor to be admitted in each authorisation
-  callback. Read through the callback's transaction when supplied, without taking row locks.
+- If the standalone [Account Admission provider](https://github.com/Kevinjohn/oss-adonisjs-account-admission)
+  is registered, call `AccountAdmission.isAdmitted(actor.id, trx)` in each authorisation callback
+  and refuse an actor who is not admitted. Read through the supplied transaction when present,
+  without taking row locks.
 - On acceptance, resolve the fixed scope and call `memberships.acceptInvitation` with the
   invitation's role, the accepting user's ID and the kit's `trx`. Acceptance honours the stored
   grant; it does not re-authorise the inviter. Preserve any additional application eligibility
