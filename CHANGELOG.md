@@ -2,11 +2,22 @@
 
 ## Unreleased
 
-- Set `admission: 'required'` on `accessControlKitCallbacks` to deny invitation authorization
-  when the Account Admission provider is missing. The default continues to check admission when
-  the provider is registered.
-- `memberships.listForScope` locks the actor's user row and then the scope row, checks permission
-  and fetches the page in one Account Kit transaction.
+## 0.7.0 - 2026-11-30
+
+- Require `@kevinjohn/adonisjs-account-kit` `0.13.0`.
+- Set `admission: 'required'` on `accessControlKitCallbacks` to deny sending, listing, resending
+  and revoking invitations when the Account Admission provider is missing. The default
+  `'optional'` mode and `true` check admission when the provider is registered. Use `false`
+  to skip the admission check.
+- `memberships.listForScope` locks the actor's user row and then the scope row on PostgreSQL and
+  MySQL. SQLite uses Account Kit's shared writer lock. Permission and pagination run in the same
+  transaction, and a missing scope still returns `E_ACCESS_CONTROL_FORBIDDEN`.
+
+### Upgrading
+
+- **Breaking on SQLite:** A caller-supplied `trx` for `memberships.listForScope` must hold
+  Account Kit's shared writer lock. Use `TransactionManager.run` or a transaction provided by
+  an Account Kit hook. Omit `trx` to let Access Control open the transaction.
 
 ## 0.6.0 - 2026-11-30
 

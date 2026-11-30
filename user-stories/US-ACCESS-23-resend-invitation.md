@@ -3,7 +3,7 @@
 As an active member authorized to manage invitations, I want to resend a pending invitation so that authorized teammates can remind invitees without widening invitation authority.
 
 **Status:** Current when Account Kit invitations are enabled and the relevant Access Control callback is wired
-**Access:** Inviter must be admitted if enabled, active in canonical invitation scope, have `invitations:manage`, and be permitted to manage the invitation’s role.
+**Access:** Actor has an active membership in the canonical invitation scope and `invitations:manage`, passes the configured admission policy and can manage the invitation’s role.
 **Entry:** Account Kit `invitations.resend` invokes `authorize.manageInvitation` and then `authorize.invite` for the invitation's role and scope, from the Access Control callbacks. Kit runs both in a preflight and again inside the write transaction.
 **Documentation:** [account-kit.md](../docs/guide/account-kit.md)
 **Source:** [src/account_kit_callbacks.ts](../src/account_kit_callbacks.ts)
@@ -14,6 +14,7 @@ As an active member authorized to manage invitations, I want to resend a pending
 - Call `invitations.resend({ actorId, invitationId })` with a positive safe integer invitation ID. Account Kit refuses a recipient address that is already registered. A retained expired invitation can also be renewed by this action.
 - Callback checks the invitation’s own canonical scope and role, not a client-selected replacement.
 - Unknown role, owner role, role above actor, missing membership/permission or failed admission denies resend.
+- With `admission: 'required'`, a missing Account Admission provider refuses the request. The default `'optional'` (also `true`) checks admission when the provider is registered. `false` skips admission. When checked, admission must return true. See [admission modes](../docs/guide/account-kit.md#admission).
 - Access Control authorizes only; Account Kit replaces the token and expiry in the write transaction, then sends the replacement invitation notification after commit. Delivery can fail after the old link has been invalidated.
 - Account Kit reports a denial from either callback as a not-found error (`E_ACCOUNT_KIT_INVITATION_MANAGEMENT_DENIED`, status 404).
 
@@ -21,7 +22,7 @@ As an active member authorized to manage invitations, I want to resend a pending
 
 ```mermaid
 flowchart TD
-    A["Member requests invitation resend"] --> B{"Can manage this invitation in its scope?"}
+    A["Member requests invitation resend"] --> B{"Membership, role and configured admission checks pass?"}
     B -->|No| C["Account Kit refuses resend"]
     B -->|Yes| D["Account Kit rotates the link and attempts notice"]
     D -->|Delivery fails| E["Old link remains invalid; host handles delivery failure"]
@@ -33,9 +34,9 @@ Scope: package behaviour and host callback boundary; the application owns its sc
 
 ```mermaid
 flowchart TD
-    A["Kit preflight or write transaction invokes authorize.manageInvitation"] --> B["Check role, canonical scope, active membership, permission, optional admission and rank"]
+    A["Kit preflight or write transaction invokes authorize.manageInvitation"] --> B["Check role, canonical scope, active membership and permission, then apply configured checkAdmission and compare rank"]
     B --> D{"Allowed?"}
-    D -->|No| E["Return false; Kit refuses with not-found error"]
+    D -->|No, including missing required provider| E["Return false; Kit refuses with not-found error"]
     D -->|Yes| C["Kit invokes authorize.invite; repeat the checks with invitation role and scope"]
     C --> Q{"Allowed?"}
     Q -->|No| E
@@ -49,4 +50,4 @@ flowchart TD
     G -->|Follow-up fails| H["Error propagates; rotation remains committed"]
 ```
 
-**Code references:** [manageInvitation and invite callbacks](../src/account_kit_callbacks.ts), [invitation rules](../docs/guide/account-kit.md), [Account Kit resend](https://github.com/Kevinjohn/oss-adonisjs-account-kit/blob/3f6802b2079ab50b80502110c4475063e5e3d806/src/invitation_management.ts).
+**Code references:** [admission options](../src/account_kit_types.ts), [manageInvitation and invite callbacks](../src/account_kit_callbacks.ts), [invitation rules](../docs/guide/account-kit.md), [Account Kit resend](https://github.com/Kevinjohn/oss-adonisjs-account-kit/blob/3f6802b2079ab50b80502110c4475063e5e3d806/src/invitation_management.ts).
