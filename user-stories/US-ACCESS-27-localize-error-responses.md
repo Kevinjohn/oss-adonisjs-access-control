@@ -20,7 +20,7 @@ As an application integrator, I want Access Control errors to be translated so t
 - The body is `{ errors: [{ code, message }] }` with `Cache-Control: no-store`.
 - With `ctx.i18n` the message is `ctx.i18n.t('errors.<code>', {}, <fallback>)`. The fallback is the error's own message: the table's English text, or a custom detail message where the package raised one.
 
-- The package root exports the same error class and table directly and through the `errors` namespace. See [export identity checks](../tests/package_exports.spec.ts).
+- The package root exports the `errors` namespace. Use `error instanceof errors.E_ACCESS_CONTROL` to match any Access Control exception. The alias refers to `errors.AccessControlException`; concrete exceptions retain their individual codes and statuses.
 
 ## User flow
 

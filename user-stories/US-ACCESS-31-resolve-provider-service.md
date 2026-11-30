@@ -12,7 +12,7 @@ As an application developer, I want to obtain the configured Access Control sing
 ## Acceptance criteria
 
 - The provider registers the lazy `access_control.manager` singleton. With a configured instance, boot resolves it, attaches lucid.db and the Account Kit runner, and returns the same instance to subsequent callers.
-- If the config is absent, provider boot skips resolution. Explicit resolution still requires valid config. A supplied config of the wrong type raises `InvalidArgumentsException`.
+- If the config is absent, provider boot skips resolution. Explicit resolution still requires valid config. A supplied config of the wrong type raises `InvalidArgumentsException` directing the host to export the result of `defineConfig()` from `config/access_control.ts`.
 - Import the service after app creation and use it after boot. Import without an AdonisJS app raises `RuntimeException`. For manual attachment see [US-ACCESS-28](US-ACCESS-28-attach-without-provider.md).
 
 ## User flow
@@ -42,7 +42,7 @@ flowchart TD
     C --> V{"Singleton already resolved?"}
     V -->|Yes| Y["Return the configured instance"]
     V -->|No| E{"Configured value is an AccessControl instance?"}
-    E -->|No| N["Raise InvalidArgumentsException"]
+    E -->|No| N["Raise InvalidArgumentsException naming defineConfig"]
     E -->|Yes| F["Resolve lucid.db and createKitRunner, then config.attach(db, runner)"]
     F --> Y
 ```

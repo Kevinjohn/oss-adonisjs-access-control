@@ -14,11 +14,11 @@ As an application operator, I want to attach the database and transaction runner
 | Field    | Control             | Required/default/conditions                                                                                                                                                                                                                                                  |
 | -------- | ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `db`     | Lucid `Database`    | Required; the connection the membership service reads and writes.                                                                                                                                                                                                            |
-| `runner` | `TransactionRunner` | Required; `{ source: 'account-kit', transaction, lockRow, sqlTimestamp, readTimestamp }`. The runner adapts Account Kit 0.11's `TransactionManager` and timestamp helpers. Access Control builds the provider's runner in [`kit_transaction.ts`](../src/kit_transaction.ts). |
+| `runner` | `TransactionRunner` | Required; `{ source: 'account-kit', transaction, lockRow, sqlTimestamp, readTimestamp }`. The runner adapts Account Kit 0.12's `TransactionManager` and timestamp helpers. Access Control builds the provider's runner in [`kit_transaction.ts`](../src/kit_transaction.ts). |
 
 - `attach` returns the same `AccessControl` instance, now with `memberships` available.
 - Reading `memberships` before any attach throws `RuntimeException` with a message that names `attach(db, runner)`.
-- The provider path is unchanged: it attaches `lucid.db` and Account Kit's runner at boot.
+- The provider attaches `lucid.db` and Account Kit’s runner when it resolves the configured service.
 
 ## User flow
 
