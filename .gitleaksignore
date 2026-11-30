@@ -1,0 +1,5 @@
+# Reviewed historical fixture fingerprints. New occurrences are scanned.
+# Fixed app key for a local test/example.
+37ebc8df73665b62132d4d103540652c984abcec:bin/test_consumer.ts:generic-api-key:65
+# Fixed app key for a local test/example.
+37ebc8df73665b62132d4d103540652c984abcec:examples/consumer/.env.test:generic-api-key:5
