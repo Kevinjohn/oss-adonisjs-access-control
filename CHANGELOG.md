@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Update combined starter app and recipe links to Starter Examples v0.19.0.
+
 ## 0.7.0 - 2026-11-30
 
 - Require `@kevinjohn/adonisjs-account-kit` `0.13.0`.
