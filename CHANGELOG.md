@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Bump `@kevinjohn/adonisjs-account-kit` compatibility to `0.12.0`.
+
 ## 0.5.0 - 2026-11-29
 
 - `node ace configure` writes `config/access_control.ts` with `defineConfig`, and the docs use it.

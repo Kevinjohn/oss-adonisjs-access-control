@@ -21,7 +21,7 @@ policies).
 
 ## Install
 
-Access Control requires Node.js 24+, AdonisJS 7 and Account Kit `0.11.0`. It uses
+Access Control requires Node.js 24+, AdonisJS 7 and Account Kit `0.12.0`. It uses
 Account Kit's transaction manager and scoped invitation hooks.
 For a registry-published package, `node ace add @kevinjohn/adonisjs-access-control --package-manager=pnpm`
 would install and configure it. Access Control ships as a GitHub release archive, and Ace uses
