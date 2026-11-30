@@ -4,6 +4,8 @@ import type { AccountKitConfig, AuthorizationCallbacks } from '@kevinjohn/adonis
 export interface AccessControlKitCallbackOptions {
   /** Existing app callback to run after the package's, in the same transaction. */
   onInvitationAccepted?: AccountKitConfig['onInvitationAccepted']
+  /** Existing app callback to run after the package removes memberships, in the same transaction. */
+  onAccountDeletingTransaction?: AccountKitConfig['onAccountDeletingTransaction']
   /** Set false to skip admission checks even when the admission provider is registered. */
   admission?: boolean
 }
@@ -14,7 +16,7 @@ export interface AccessControlKitCallbacks {
   authorize: AuthorizationCallbacks
   /** Creates the membership an accepted team invitation grants, then runs the app's callback. */
   onInvitationAccepted: NonNullable<AccountKitConfig['onInvitationAccepted']>
-  /** Removes the user's memberships, or refuses while the user is an active owner. */
+  /** Removes the user's memberships (refusing an active owner), then runs the app's callback. */
   onAccountDeletingTransaction: NonNullable<AccountKitConfig['onAccountDeletingTransaction']>
   /** The user's memberships for the kit's account export. */
   exportAccountData: NonNullable<AccountKitConfig['exportAccountData']>

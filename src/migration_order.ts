@@ -4,7 +4,7 @@ import { RuntimeException } from '@adonisjs/core/exceptions'
 /** The refusal for one named cause; the migration history is left untouched. */
 function createMigrationOrderException(cause: string) {
   return new RuntimeException(
-    `access-control: migration history cannot be ordered safely: ${cause}. Do not rename applied migrations. Repair the order manually, or pass --migration-path=<directory> to publish into a directory where the new migrations sort after every existing one, then rerun configure.`
+    `access-control: migration history cannot be ordered safely: ${cause}. Do not rename applied migrations. Repair the order manually, or pass --migration-directory=<directory> to publish into a directory where the new migrations sort after every existing one, then rerun configure.`
   )
 }
 

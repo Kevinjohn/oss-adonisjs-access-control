@@ -32,17 +32,17 @@ coordinated and can race while publishing migrations or editing application sour
 
 Flags:
 
-| Flag                  | Default                                  | Values                                                   |
-| --------------------- | ---------------------------------------- | -------------------------------------------------------- |
-| `--scope-table`       | prompt in a terminal; required otherwise | a plain SQL identifier                                   |
-| `--scope-id-type`     | `integer`                                | `integer`, `string`, `uuid`                              |
-| `--users-table`       | `users`                                  | a plain SQL identifier                                   |
-| `--user-id-type`      | `integer`                                | `integer`, `string`, `uuid`                              |
-| `--memberships-table` | `memberships`                            | a plain SQL identifier                                   |
-| `--migration-path`    | host `app.migrationsPath()`              | the migration directory relative to the application root |
+| Flag                    | Default                                  | Values                                                   |
+| ----------------------- | ---------------------------------------- | -------------------------------------------------------- |
+| `--scope-table`         | prompt in a terminal; required otherwise | a plain SQL identifier                                   |
+| `--scope-id-type`       | `integer`                                | `integer`, `string`, `uuid`                              |
+| `--users-table`         | `users`                                  | a plain SQL identifier                                   |
+| `--user-id-type`        | `integer`                                | `integer`, `string`, `uuid`                              |
+| `--memberships-table`   | `memberships`                            | a plain SQL identifier                                   |
+| `--migration-directory` | host `app.migrationsPath()`              | the migration directory relative to the application root |
 
 By default the destination follows the AdonisJS RC migrations directory. When Lucid configures
-an explicit `migrations.paths` override for the intended connection, pass `--migration-path`
+an explicit `migrations.paths` override for the intended connection, pass `--migration-directory`
 with the appropriate directory and keep that choice on reruns. Configure does not load the
 application database or choose a connection for you. It places newly published migrations after
 the greatest existing numeric prefix in that directory, including future-dated parent
@@ -63,8 +63,8 @@ the cause:
 Lucid sorts a directory's files by their relative path, so a file in a subdirectory such as
 `tenant/` or a file without a numeric prefix such as `helpers.ts` sorts after every timestamped
 file at the root, and a new root migration would run before it. Move that file, or pass
-`--migration-path=<directory>` to publish into a directory where the new migrations sort after
-every existing one (for example `--migration-path=database/migrations/tenant`), and keep the flag on reruns. Do not
+`--migration-directory=<directory>` to publish into a directory where the new migrations sort after
+every existing one (for example `--migration-directory=database/migrations/tenant`), and keep the flag on reruns. Do not
 rename applied migrations. In multiple-directory configurations, Lucid runs sources in the
 configured directory order; a later timestamp in one source cannot reorder another source.
 Ensure the users and scope parent migrations run before the membership migration.

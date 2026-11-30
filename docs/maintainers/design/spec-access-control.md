@@ -918,7 +918,7 @@ export interface ClientMembershipSummary<Role extends string = string, Key exten
 ## 11. `configure` command
 
 `node ace configure @kevinjohn/adonisjs-access-control --scope-table=teams [--scope-id-type=integer]
-[--users-table=users] [--user-id-type=integer] [--memberships-table=memberships] [--migration-path=database/migrations]`.
+[--users-table=users] [--user-id-type=integer] [--memberships-table=memberships] [--migration-directory=database/migrations]`.
 Flags are authoritative; a missing scope table prompts only in an interactive terminal.
 
 1. Fail with a clear message if `account_kit.ts` is missing in `app.configPath()`, or `--scope-table` is missing in unattended use, or a

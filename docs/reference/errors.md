@@ -1,9 +1,10 @@
 # Errors
 
 Each Access Control failure below has its own AdonisJS exception class in the root `errors`
-namespace. Catch a specific cause with `instanceof errors.E_ACCESS_CONTROL_FORBIDDEN` or match
-its stable `code`. Read the default HTTP status and English message from the class's static
-`status` and `message` properties. When
+namespace, all extending the base `errors.E_ACCESS_CONTROL` class. Catch any Access Control error
+with `instanceof errors.E_ACCESS_CONTROL`, catch a specific cause with
+`instanceof errors.E_ACCESS_CONTROL_FORBIDDEN`, or match its stable `code`. Read the default HTTP
+status and English message from the class's static `status` and `message` properties. When
 the error reaches the HTTP layer, the package's handler sets the status, `Cache-Control: no-store`
 and responds with:
 
