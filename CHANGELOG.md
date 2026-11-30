@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+## 0.7.0 - 2026-11-30
+
+- Require `@kevinjohn/adonisjs-account-kit` `0.13.0`.
 - Set `admission: 'required'` on `accessControlKitCallbacks` to deny sending, listing, resending
   and revoking invitations when the Account Admission provider is missing. The default
   `'optional'` mode and `true` check admission when the provider is registered. Use `false`
@@ -12,9 +15,9 @@
 
 ### Upgrading
 
-- When supplying `trx` to `memberships.listForScope` with the Account Kit runner, use
-  `TransactionManager.run` or a transaction provided by an Account Kit hook. Omit `trx` to let
-  Access Control open the transaction.
+- **Breaking on SQLite:** A caller-supplied `trx` for `memberships.listForScope` must hold
+  Account Kit's shared writer lock. Use `TransactionManager.run` or a transaction provided by
+  an Account Kit hook. Omit `trx` to let Access Control open the transaction.
 
 ## 0.6.0 - 2026-11-30
 
