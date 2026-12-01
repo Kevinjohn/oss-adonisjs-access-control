@@ -176,6 +176,7 @@ test.group('memberships: trusted operations (spec 5.3 to 5.6)', (group) => {
   test('grant: an outer rollback and a throwing hook leave no row', async ({ assert }) => {
     const scope = await f.createScope()
     const u = await f.createUser()
+    await f.memberships.createFirstMember({ scopeId: scope, userId: await f.createUser() })
     await assert.rejects(
       () =>
         f.runner.transaction(f.db, async (trx) => {
@@ -184,11 +185,12 @@ test.group('memberships: trusted operations (spec 5.3 to 5.6)', (group) => {
         }),
       'outer'
     )
-    assert.deepEqual(await f.rows(scope), [])
+    assert.isNull(await f.memberships.find(scope, u))
     const callbackError = new Error('hook')
     let callerTrx: unknown
     const g = await membershipFixture({
       onMembershipChanged: async (change, trx) => {
+        if (change.type === 'membership.first_member') return
         assert.equal(change.type, 'membership.granted')
         assert.strictEqual(trx, callerTrx)
         throw callbackError
@@ -197,6 +199,7 @@ test.group('memberships: trusted operations (spec 5.3 to 5.6)', (group) => {
     try {
       const hookScope = await g.createScope()
       const hookUser = await g.createUser()
+      await g.memberships.createFirstMember({ scopeId: hookScope, userId: await g.createUser() })
       await assert.rejects(
         () =>
           g.runner.transaction(g.db, async (trx) => {
@@ -219,7 +222,7 @@ test.group('memberships: trusted operations (spec 5.3 to 5.6)', (group) => {
           }),
         'hook'
       )
-      assert.deepEqual(await g.rows(hookScope), [])
+      assert.isNull(await g.memberships.find(hookScope, hookUser))
     } finally {
       await g.cleanup()
     }
@@ -272,11 +275,10 @@ test.group('memberships: trusted operations (spec 5.3 to 5.6)', (group) => {
     const self = await f.memberships.identityRoles({ actorId: a, targetId: a })
     assert.deepEqual([...self.targetRoles.keys()], [s1, s2])
     await f.memberships.assertCanAdministerIdentity({ actorId: a, targetId: a })
-    const nobody = await f.createUser()
+    const nobody = await f.createUser('Kamala Khan')
+    await f.memberships.assertCanAdministerIdentity({ actorId: nobody, targetId: nobody })
     assert.equal(
-      await codeOf(
-        f.memberships.assertCanAdministerIdentity({ actorId: nobody, targetId: nobody })
-      ),
+      await codeOf(f.memberships.assertCanAdministerIdentity({ actorId: a, targetId: nobody })),
       'E_ACCESS_CONTROL_FORBIDDEN'
     )
     assert.equal(

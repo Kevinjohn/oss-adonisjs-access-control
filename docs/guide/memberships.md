@@ -73,7 +73,7 @@ whether someone is a member from a 404 versus a 403.
   (`ALREADY_MEMBER`).
 - `changeRole` and `setStatus` skip the write and the change callback when nothing changes.
 - `transferOwnership` requires the owner role to be configured, the actor to be the active owner
-  and the target to be an active member who is not the actor. The old owner is demoted to the
+  and the target to be a different active member with a configured role. The old owner is demoted to the
   highest non-owner role in the same transaction.
 
 ## Authenticated self-service
@@ -95,22 +95,19 @@ directly.
 | `grant`                       | Creates a membership the application has authorised itself (admission, eligibility), inside the application's kit transaction. Takes no actor and no invitation; refuses the owner role, a missing user or scope, and an existing membership. |
 | `identityRoles`               | Loads the actor's active memberships and all of the target's, under locks, for `canAdministerIdentity`.                                                                                                                                       |
 | `assertCanAdministerIdentity` | Throws `FORBIDDEN` unless the actor may administer the target across every scope.                                                                                                                                                             |
-| `prepareAccountDeletion`      | Removes every membership of a user inside the kit's deletion transaction; refuses an active owner with `LAST_OWNER`.                                                                                                                          |
+| `prepareAccountDeletion`      | Removes every membership of a user inside the kit's deletion transaction; refuses an owner with `LAST_OWNER`, even when suspended.                                                                                                            |
 | `removeAllForScope`           | Removes every membership of a scope inside your scope-deletion transaction, just before you delete the scope row. A member set that changed since the first read is `CONFLICT`; retry the transaction.                                        |
 | `exportFor`                   | The user's memberships with ISO timestamps, for the kit's data export.                                                                                                                                                                        |
 
-`createFirstMember` expects an existing user row. Create or load that user first and pass its
-verified ID; this trusted bootstrap method does not promise the `USER_NOT_FOUND` mapping of
-`add` and `grant`. A nonexistent user can fail at the database foreign key, and unexpected
-database errors must propagate so the enclosing transaction rolls back.
+`createFirstMember` returns `E_ACCESS_CONTROL_USER_NOT_FOUND` if the user row is missing.
+Create or load that user first and pass its verified ID.
 
-In an owner-enabled scope, call `createFirstMember` before trusted `grant` calls. `grant` may
-create a non-owner membership in an empty scope; it does not bootstrap an owner. Once any row
-exists, `createFirstMember` refuses with `E_ACCESS_CONTROL_SCOPE_NOT_EMPTY`. Keep bootstrap and
-initial grants in the same transaction when they form one operation. If grants already exist,
-repair ownership with an application-owned data migration, or remove the existing memberships
-through a trusted cleanup and bootstrap again only when discarding them is intended. Back up and
-account for membership change records and other application data before recovery.
+In an owner-enabled scope, call `createFirstMember` before granting memberships or accepting
+invitations. Calling `grant` or `acceptInvitation` for an empty scope returns
+`E_ACCESS_CONTROL_INVALID_INPUT`. Once any membership exists, `createFirstMember` returns
+`E_ACCESS_CONTROL_SCOPE_NOT_EMPTY`. Keep bootstrap and initial grants in the same transaction
+when they form one operation. For existing ownerless scopes, use an application-owned data
+migration to assign an owner.
 
 <a id="events"></a>
 

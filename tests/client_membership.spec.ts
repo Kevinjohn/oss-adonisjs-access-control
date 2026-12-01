@@ -50,11 +50,9 @@ test.group('client membership summary (spec 10)', () => {
       ],
       assignableRoles: ['viewer', 'editor', 'admin'],
     })
-    assert.deepEqual(config.buildClientMembership({ ...membership('ghost'), scopeId: 'abc' }), {
-      scopeId: 'abc',
-      role: 'ghost',
-      permissions: [],
-      assignableRoles: [],
-    })
+  })
+
+  test('a historical role has no client membership summary', ({ assert }) => {
+    assert.isNull(config.buildClientMembership({ ...membership('retired'), scopeId: 'abc' }))
   })
 })

@@ -732,6 +732,7 @@ test('string invitation authorization uses exact stored scope spelling on both c
   const booted = await bootTestApp({
     keyTypes: { users: 'integer', scope: 'string' },
     caseInsensitiveKeys: true,
+    legacyMemberships: true,
   })
   try {
     const access = await booted.app.container.make('access_control.manager')

@@ -20,6 +20,9 @@ export default class extends BaseSchema {
         .onDelete('RESTRICT')
       table.string('role', 32).notNullable()
       table.string('status', 16).notNullable().defaultTo('active')
+      // Compare exact status values even with MySQL's case-insensitive default collation.
+      const status = this.db.dialect.name === 'mysql' ? 'cast(?? as binary)' : '??'
+      table.check(`${status} in ('active', 'suspended')`, ['status'])
       table.timestamp('created_at', { useTz: true }).notNullable()
       table.timestamp('updated_at', { useTz: true }).notNullable()
       table.unique(['scope_id', 'user_id'], { indexName: '{{ membershipsTable }}_scope_user_unique' })

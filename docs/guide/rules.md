@@ -50,7 +50,9 @@ existing target do not apply.
 
 ## Acting on yourself
 
-- Changing your own role or status is always `SELF_MANAGEMENT`.
+- Managers submitting their current role or status get their existing membership back.
+  Changing either value fails with `SELF_MANAGEMENT`. A manager adding themselves gets
+  `ALREADY_MEMBER`.
 - Leaving a scope is allowed for every member except the owner, who gets `OWNER_PROTECTED`. A
   suspended member may leave.
 - The package has no last-manager guarantee when the owner role is unset: the last admin may
@@ -64,8 +66,8 @@ scoped, so `canAdministerIdentity(actorRoles, targetRoles, isSelf)` looks at eve
 `actorRoles` holds the actor's active memberships and `targetRoles` every membership of the
 target, suspended ones included.
 
-1. A target with no memberships: false.
-2. Acting on yourself: true.
+1. Acting on yourself: true, even with no memberships.
+2. Any other target with no memberships: false.
 3. For every scope of the target, the actor must be a member of that scope and `decideManagement` must
    allow the actor's role over the target's role there. Any failure: false. A target who owns a
    scope can therefore be administered by nobody but themselves.

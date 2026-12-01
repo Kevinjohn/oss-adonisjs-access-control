@@ -33,7 +33,7 @@ test.group('access-control:doctor (spec 17.2)', (group) => {
   let booted: TestApp
   let access: AccessControl
   group.setup(async () => {
-    booted = await bootTestApp()
+    booted = await bootTestApp({ legacyMemberships: true })
     access = await booted.app.container.make('access_control.manager')
     return () => booted.close()
   })

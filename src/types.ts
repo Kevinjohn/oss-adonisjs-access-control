@@ -77,7 +77,7 @@ export type MembershipChange<Role extends string> =
       scopeId: ScopeKey
       userId: UserKey
       actorId: UserKey
-      from: Role
+      from: string
       to: Role
     }
   | {
@@ -228,7 +228,7 @@ export interface TransactionRunner {
   readTimestamp(value: unknown): DateTime | null
 }
 
-/** The client's membership summary. A stored role may be historical. */
+/** The client's summary of an active membership with a configured role. */
 export interface ClientMembershipSummary<
   Role extends string = string,
   Key extends string = string,

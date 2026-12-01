@@ -30,6 +30,8 @@ export async function bootTestApp(
     /** Key types of the users and scope tables; default integer. */
     keyTypes?: { users: KeyType; scope: KeyType }
     caseInsensitiveKeys?: boolean
+    /** Use a previously generated migration without the status constraint. */
+    legacyMemberships?: boolean
   } = {}
 ): Promise<TestApp> {
   const client = testClient()
@@ -85,6 +87,7 @@ export async function bootTestApp(
     if (client === 'pg') await db.rawQuery(`create schema "${schema}"`)
     await createSchema(db, names, options.keyTypes ?? { users: 'integer', scope: 'integer' }, {
       caseInsensitiveKeys: options.caseInsensitiveKeys,
+      legacyMemberships: options.legacyMemberships,
     })
   } catch (error) {
     try {

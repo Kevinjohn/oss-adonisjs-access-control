@@ -69,7 +69,9 @@ instead. Rows are reported as ids only, never names or emails.
 ## Remove a role
 
 Move its members to another role first with the same migration shape, then remove the name from
-`roles`. Until the migration runs, members with the removed role are refused everywhere.
+`roles`. Until the migration runs, the removed role grants no permissions. An active owner
+can also migrate, suspend or remove a member holding the retired role through the membership
+service.
 
 ## Turn the owner role on later
 

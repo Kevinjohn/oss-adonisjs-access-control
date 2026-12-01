@@ -38,6 +38,9 @@ test('infers permission keys, roles and membership types', ({ expectTypeOf }) =>
 
   type Cleanup = Extract<MembershipChange<Role>, { type: 'membership.removed' | 'membership.left' }>
   expectTypeOf<Cleanup['role']>().toBeString()
+  type RoleChange = Extract<MembershipChange<Role>, { type: 'membership.role_changed' }>
+  expectTypeOf<RoleChange['from']>().toEqualTypeOf<string>()
+  expectTypeOf<RoleChange['to']>().toEqualTypeOf<Role>()
   expectTypeOf<
     Extract<MembershipChange<Role>, { type: 'membership.added' }>['role']
   >().toEqualTypeOf<Role>()
