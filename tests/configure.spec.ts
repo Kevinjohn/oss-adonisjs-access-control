@@ -446,14 +446,14 @@ test.group('configure (spec 11)', (group) => {
       if (fixture.engine !== 'sqlite') {
         const columns = await fixture.db
           .from('information_schema.columns')
-          .select('column_name', 'datetime_precision')
+          .select('column_name as inspected_column', 'datetime_precision as inspected_precision')
           .where('table_name', memberships)
           .whereIn('column_name', ['created_at', 'updated_at'])
           .orderBy('column_name')
         assert.deepEqual(
-          columns.map(({ column_name, datetime_precision }) => [
-            column_name,
-            Number(datetime_precision),
+          columns.map(({ inspected_column, inspected_precision }) => [
+            inspected_column,
+            Number(inspected_precision),
           ]),
           [
             ['created_at', 3],
