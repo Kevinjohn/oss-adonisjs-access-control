@@ -3,6 +3,7 @@ import { execFileSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { AccessControl, defineAccessControl } from '../index.ts'
 import { bootTestApp } from './helpers/app.ts'
+import { createKitRunner } from '../src/kit_transaction.ts'
 import { rejects } from 'node:assert/strict'
 import { InvalidArgumentsException, RuntimeException } from '@adonisjs/core/exceptions'
 
@@ -69,14 +70,41 @@ test.group('provider and service (spec 1.7, 5)', () => {
     }
   })
 
-  test('boot is a no-op without a config file', async ({ assert }) => {
-    const booted = await bootTestApp({ accessControl: undefined })
+  test('boot refuses a missing config with the service diagnostic', async () => {
+    await rejects(
+      bootTestApp({ accessControl: undefined }).then((fixture) => fixture.close()),
+      (error: unknown) =>
+        error instanceof InvalidArgumentsException &&
+        error.message ===
+          'access-control: config/access_control.ts must export the result of defineConfig()'
+    )
+  })
+
+  test('a second attachment throws and keeps the original membership service', async ({
+    assert,
+  }) => {
+    const booted = await bootTestApp()
     try {
-      assert.isUndefined(booted.app.config.get('access_control'))
-      await rejects(booted.app.container.make('access_control.manager'), InvalidArgumentsException)
+      const access = await booted.app.container.make('access_control.manager')
+      const original = access.memberships
+      assert.throws(
+        () => access.attach(booted.db, createKitRunner(booted.db)),
+        RuntimeException,
+        /already attached/
+      )
+      assert.strictEqual(access.memberships, original)
+      assert.strictEqual(await booted.app.container.make('access_control.manager'), access)
     } finally {
       await booted.close()
     }
+  })
+
+  test('services/main resolves missing config through the registered binding', () => {
+    execFileSync(process.execPath, [
+      '--import=@poppinss/ts-exec',
+      fileURLToPath(new URL('./helpers/service_lifecycle.ts', import.meta.url)),
+      'missing-config',
+    ])
   })
 
   test('services/main rejects a pre-creation import explicitly, even after later boot', () => {

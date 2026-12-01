@@ -23,8 +23,8 @@ export default class extends BaseSchema {
       // Compare exact status values even with MySQL's case-insensitive default collation.
       const status = this.db.dialect.name === 'mysql' ? 'cast(?? as binary)' : '??'
       table.check(status + " in ('active', 'suspended')", ['status'])
-      table.timestamp('created_at', { useTz: true }).notNullable()
-      table.timestamp('updated_at', { useTz: true }).notNullable()
+      table.timestamp('created_at', { useTz: true, precision: 3 }).notNullable()
+      table.timestamp('updated_at', { useTz: true, precision: 3 }).notNullable()
       table.unique(['scope_id', 'user_id'], { indexName: '{{ membershipsTable }}_scope_user_unique' })
       table.index(['user_id'], '{{ membershipsTable }}_user_index')
       table.index(['scope_id', 'created_at', 'id'], '{{ membershipsTable }}_scope_page_index')

@@ -390,7 +390,7 @@ test.group('memberships: trusted operations (spec 5.3 to 5.6)', (group) => {
     await f.memberships.createFirstMember({ scopeId, userId: owner })
     await f.memberships.add({ scopeId, actor: actor(owner), userId, role: 'editor' })
     f.changes.length = 0
-    f.config.attach(f.db, {
+    const memberships = f.membershipsWithRunner({
       ...f.runner,
       async lockRow(trx, table, id) {
         if (table === f.names.scope) {
@@ -409,7 +409,7 @@ test.group('memberships: trusted operations (spec 5.3 to 5.6)', (group) => {
     const result = await codeOf(
       f.runner.transaction(f.db, async (trx) => {
         await f.runner.lockRow(trx, f.names.users, userId)
-        await f.config.memberships.prepareAccountDeletion({ userId, trx })
+        await memberships.prepareAccountDeletion({ userId, trx })
       })
     )
     assert.equal(result, 'E_ACCESS_CONTROL_LAST_OWNER')
@@ -508,12 +508,10 @@ test.group('memberships: trusted operations (spec 5.3 to 5.6)', (group) => {
       }
       return f.runner.lockRow(trx, table, id)
     }
-    f.config.attach(f.db, spy)
+    const memberships = f.membershipsWithRunner(spy)
     assert.equal(
       await codeOf(
-        f.runner.transaction(f.db, (trx) =>
-          f.config.memberships.removeAllForScope({ scopeId: s, trx })
-        )
+        f.runner.transaction(f.db, (trx) => memberships.removeAllForScope({ scopeId: s, trx }))
       ),
       'E_ACCESS_CONTROL_CONFLICT'
     )

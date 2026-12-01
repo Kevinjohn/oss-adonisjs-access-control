@@ -112,9 +112,37 @@ test.group('scope middleware (spec 7)', (group) => {
     })
   })
 
+  test('a failed scope change clears the previous membership before resolving the new scope', async ({
+    assert,
+  }) => {
+    const clark = await f.createUser('Clark Kent')
+    const watchtower = await f.createScope()
+    await f.memberships.createFirstMember({ scopeId: watchtower, userId: clark })
+    const ctx = context(f, { id: clark }, watchtower)
+    const bouncer = new Bouncer(
+      () => ({ id: clark }),
+      f.config.abilities(() => ctx.membership)
+    )
+    assert.deepEqual(await run(named, ctx), { next: true })
+    assert.isTrue(await bouncer.allows('project:archive'))
+
+    const resolveScope = () => {
+      assert.isUndefined(ctx.membership, 'Clear membership before resolving the new scope')
+      return scope
+    }
+    assert.deepEqual(await run(scopeMiddleware({ resolveScope }), ctx), {
+      next: false,
+      code: 'E_ACCESS_CONTROL_FORBIDDEN',
+      status: 403,
+    })
+    assert.isUndefined(ctx.membership)
+    assert.isFalse(await bouncer.allows('project:archive'))
+  })
+
   test('a membership read failure propagates without reaching the handler', async ({ assert }) => {
     const failure = new Error('Membership storage unavailable')
     const ctx = context(f, { id: owner }, scope)
+    assert.deepEqual(await run(named, ctx), { next: true })
     f.config.memberships.findActive = async () => {
       throw failure
     }

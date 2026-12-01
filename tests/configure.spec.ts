@@ -10,6 +10,8 @@ import {
   symlink,
   writeFile,
 } from 'node:fs/promises'
+import { createHash } from 'node:crypto'
+import { DateTime } from 'luxon'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -25,6 +27,7 @@ import { testDatabase } from './helpers/database.ts'
 import { sourceFiles } from '@adonisjs/lucid/utils'
 import type { BaseSchema } from '@adonisjs/lucid/schema'
 import { planMigrations } from '../src/migration_order.ts'
+import { readTimestamp, sqlTimestamp } from '../src/kit_transaction.ts'
 
 const packageName = '@kevinjohn/adonisjs-access-control'
 const kernelSource = [
@@ -39,6 +42,18 @@ const kernelSource = [
   '})',
   '',
 ].join('\n')
+
+async function appendNotesMigration(stubs: string, body: string) {
+  const directory = join(stubs, 'make', 'migration')
+  const manifest = join(directory, 'released.json')
+  const released = JSON.parse(await readFile(manifest, 'utf8'))
+  const name = 'add_membership_notes'
+  const destination =
+    '{{{ exports({ to: migration.path ? app.makePath(migration.path, migration.filename) : app.migrationsPath(migration.filename) }) }}}'
+  await writeFile(join(directory, `${name}.stub`), `${destination}\n${body}`)
+  released.push({ name, bodySha256: createHash('sha256').update(body).digest('hex') })
+  await writeFile(manifest, JSON.stringify(released))
+}
 
 async function freshApp(
   options: {
@@ -300,17 +315,7 @@ test.group('configure (spec 11)', (group) => {
       await mkdir(join(directory, 'prior'))
       await rename(join(directory, original), join(directory, 'prior', original))
       await writeFile(join(directory, '1795000000000_create_users_table.ts'), '// app-owned\n')
-      await writeFile(
-        join(extended, 'make', 'migration', 'released.json'),
-        JSON.stringify([
-          { name: 'access_control_create_memberships' },
-          { name: 'add_membership_notes' },
-        ])
-      )
-      await writeFile(
-        join(extended, 'make', 'migration', 'add_membership_notes.stub'),
-        '{{{ exports({ to: migration.path ? app.makePath(migration.path, migration.filename) : app.migrationsPath(migration.filename) }) }}}\n// notes for {{ membershipsTable }}\n'
-      )
+      await appendNotesMigration(extended, '// notes for {{ membershipsTable }}\n')
       const second = await app.run('--scope-table=teams')
       assert.equal(second.exitCode, 0, second.logs.join('\n'))
       const prior = await readdir(join(directory, 'prior'))
@@ -438,6 +443,38 @@ test.group('configure (spec 11)', (group) => {
         await new module.default(fixture.db.connection(), filename, false).execUp()
       }
       assert.isTrue(await fixture.db.connection().schema.hasTable(memberships))
+      if (fixture.engine !== 'sqlite') {
+        const columns = await fixture.db
+          .from('information_schema.columns')
+          .select('column_name', 'datetime_precision')
+          .where('table_name', memberships)
+          .whereIn('column_name', ['created_at', 'updated_at'])
+          .orderBy('column_name')
+        assert.deepEqual(
+          columns.map(({ column_name, datetime_precision }) => [
+            column_name,
+            Number(datetime_precision),
+          ]),
+          [
+            ['created_at', 3],
+            ['updated_at', 3],
+          ]
+        )
+      }
+      await fixture.db.table(users).insert({ id: 1 })
+      await fixture.db.table(teams).insert({ id: 1 })
+      const at = DateTime.fromISO('2026-11-05T10:00:00.123Z', { setZone: true })
+      const stored = sqlTimestamp(fixture.db, at)
+      await fixture.db.table(memberships).insert({
+        scope_id: 1,
+        user_id: 1,
+        role: 'owner',
+        created_at: stored,
+        updated_at: stored,
+      })
+      const row = await fixture.db.from(memberships).firstOrFail()
+      assert.equal(readTimestamp(row.created_at)?.toISO(), at.toISO())
+      assert.equal(readTimestamp(row.updated_at)?.toISO(), at.toISO())
       const second = await app.run(
         `--scope-table=${teams}`,
         `--users-table=${users}`,
@@ -460,13 +497,7 @@ test.group('configure (spec 11)', (group) => {
     const app = await freshApp({ stubs: extended })
     try {
       await cp(stubsRoot, extended, { recursive: true })
-      await writeFile(
-        join(extended, 'make', 'migration', 'released.json'),
-        JSON.stringify([
-          { name: 'access_control_create_memberships' },
-          { name: 'add_membership_notes' },
-        ])
-      )
+      await appendNotesMigration(extended, 'export default class {}\n')
       const directory = join(app.root, 'database/migrations')
       const successor = '2999999999999_add_membership_notes.ts'
       await mkdir(directory, { recursive: true })
@@ -482,6 +513,52 @@ test.group('configure (spec 11)', (group) => {
       assert.notInclude(await app.read('adonisrc.ts'), 'access_control_provider')
     } finally {
       await app.cleanup()
+      await rm(extended, { recursive: true, force: true })
+    }
+  })
+
+  test('rejects a newly planned migration that sorts before its planned predecessor', ({
+    assert,
+  }) => {
+    assert.throws(
+      () => planMigrations([], ['membership', 'notes'], 9999999999999),
+      /9999999999999_membership\.ts sorts after the new 10000000000000_notes\.ts/
+    )
+  })
+
+  test('checks the released stub body on a first install and a rerun before writing files', async ({
+    assert,
+  }) => {
+    const extended = await mkdtemp(join(tmpdir(), 'access_control_stubs_'))
+    const fresh = await freshApp({ stubs: extended })
+    const existing = await freshApp({ stubs: extended })
+    try {
+      await cp(stubsRoot, extended, { recursive: true })
+      const initial = await existing.run('--scope-table=teams')
+      assert.equal(initial.exitCode, 0, initial.logs.join('\n'))
+      const before = await existing.migrations()
+      assert.lengthOf(before, 1)
+      const published = `database/migrations/${before[0]}`
+      const originalMigration = await existing.read(published)
+
+      const stub = join(extended, 'make', 'migration', 'access_control_create_memberships.stub')
+      await writeFile(stub, (await readFile(stub, 'utf8')) + '// altered released body\n')
+      for (const app of [fresh, existing]) {
+        const result = await app.run('--scope-table=teams')
+        assert.equal(result.exitCode, 1, result.logs.join('\n'))
+        assert.include(
+          result.logs.join('\n'),
+          'access_control_create_memberships.stub does not match the SHA-256 in released.json'
+        )
+      }
+      assert.deepEqual(await fresh.migrations(), [])
+      assert.deepEqual(await readdir(join(fresh.root, 'config')), ['account_kit.ts'])
+      assert.notInclude(await fresh.read('adonisrc.ts'), 'access_control_provider')
+      assert.deepEqual(await existing.migrations(), before)
+      assert.equal(await existing.read(published), originalMigration)
+    } finally {
+      await fresh.cleanup()
+      await existing.cleanup()
       await rm(extended, { recursive: true, force: true })
     }
   })
@@ -593,18 +670,7 @@ test.group('configure (spec 11)', (group) => {
     const app = await freshApp()
     try {
       await cp(stubsRoot, extended, { recursive: true })
-      const released = JSON.parse(
-        await readFile(join(extended, 'make', 'migration', 'released.json'), 'utf8')
-      )
-      released.push({ name: 'add_membership_notes', bodySha256: 'unchecked' })
-      await writeFile(
-        join(extended, 'make', 'migration', 'released.json'),
-        JSON.stringify(released)
-      )
-      await writeFile(
-        join(extended, 'make', 'migration', 'add_membership_notes.stub'),
-        '{{{ exports({ to: migration.path ? app.makePath(migration.path, migration.filename) : app.migrationsPath(migration.filename) }) }}}\nexport default class {}\n'
-      )
+      await appendNotesMigration(extended, 'export default class {}\n')
       const first = await app.run('--scope-table=teams')
       assert.equal(first.exitCode, 0)
       const before = await app.migrations()

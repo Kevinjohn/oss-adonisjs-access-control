@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto'
+import { readFile } from 'node:fs/promises'
 import { basename, dirname, extname, join } from 'node:path'
 import { RuntimeException } from '@adonisjs/core/exceptions'
 
@@ -7,6 +9,40 @@ function createMigrationOrderException(cause: string) {
     `access-control: migration history cannot be ordered safely: ${cause}. Do not rename applied migrations. Repair the order manually, or pass --migration-directory=<directory> to publish into a directory where the new migrations sort after every existing one, then rerun configure.`
   )
 }
+
+/** Verifies the released stub bodies and returns their names in publishing order. */
+export async function readReleasedMigrationNames(root: string): Promise<string[]> {
+  const directory = join(root, 'make', 'migration')
+  const manifest: unknown = JSON.parse(await readFile(join(directory, 'released.json'), 'utf8'))
+  if (!Array.isArray(manifest) || manifest.length === 0)
+    throw new RuntimeException('access-control: released.json must list the released migrations')
+
+  const names = new Set<string>()
+  for (const entry of manifest) {
+    const { name, bodySha256 } = (entry ?? {}) as { name?: unknown; bodySha256?: unknown }
+    if (typeof name !== 'string' || !/^[a-z0-9_]+$/.test(name) || names.has(name))
+      throw new RuntimeException(
+        'access-control: released.json contains an invalid or duplicate migration name'
+      )
+    const filename = `${name}.stub`
+    const content = await readFile(join(directory, filename))
+    // The destination directive on the first line can change without altering migration DDL.
+    const lineEnd = content.indexOf(0x0a)
+    const actual = createHash('sha256')
+      .update(content.subarray(lineEnd + 1))
+      .digest('hex')
+    if (lineEnd === -1 || actual !== bodySha256)
+      throw new RuntimeException(
+        `access-control: the body of ${filename} does not match the SHA-256 in released.json`
+      )
+    names.add(name)
+  }
+  return [...names]
+}
+
+type MigrationPlanEntry =
+  | { existing: true; name: string; filename: string }
+  | { existing: false; name: string; filename: string }
 
 /** Plan new files without changing the names of existing migrations. A missing predecessor
  * cannot safely be appended after an already-published successor. New files go beside the
@@ -20,9 +56,8 @@ export function planMigrations(files: string[], released: string[], now = Date.n
     const prefix = /^(\d+)_/.exec(basename(filename))?.[1]
     if (prefix && BigInt(prefix) > timestamp) timestamp = BigInt(prefix)
   }
-  const plan: { name: string; filename: string; existing: boolean }[] = []
-  let missing: string | undefined
-  let previous: string | undefined
+  const plan: MigrationPlanEntry[] = []
+  let previous: MigrationPlanEntry | undefined
   for (const name of released) {
     const suffix = `_${name}.ts`
     const matches = existing.filter((file) => basename(file, extname(file)).endsWith(`_${name}`))
@@ -32,31 +67,28 @@ export function planMigrations(files: string[], released: string[], now = Date.n
       )
     const found = matches[0]
     if (found) {
-      if (missing !== undefined)
+      if (previous?.existing === false)
         throw createMigrationOrderException(
-          `${found} exists but the released migration ${missing} it depends on does not`
+          `${found} exists but the released migration ${previous.name} it depends on does not`
         )
-      if (previous !== undefined && !isOrderedBefore(previous, found))
+      if (previous && !isOrderedBefore(previous.filename, found))
         throw createMigrationOrderException(
-          `${found} sorts before ${previous}, which it depends on`
+          `${found} sorts before ${previous.filename}, which it depends on`
         )
-      plan.push({ name, filename: found, existing: true })
-      previous = found
+      previous = { name, filename: found, existing: true }
+      plan.push(previous)
       continue
     }
-    missing ??= name
-    const filename = join(
-      previous === undefined ? '.' : dirname(previous),
-      `${++timestamp}${suffix}`
-    )
+    const filename = join(previous ? dirname(previous.filename) : '.', `${++timestamp}${suffix}`)
     // Lucid also supports lexicographic filename sorting. Refuse when an existing migration
     // would run after the generated prerequisite.
     const later = existing.find((file) => !isOrderedBefore(file, filename))
     if (later !== undefined)
       throw createMigrationOrderException(`${later} sorts after the new ${filename}`)
-    if (previous !== undefined && !isOrderedBefore(previous, filename))
-      throw createMigrationOrderException(`${previous} sorts after the new ${filename}`)
-    plan.push({ name, filename, existing: false })
+    if (previous && !isOrderedBefore(previous.filename, filename))
+      throw createMigrationOrderException(`${previous.filename} sorts after the new ${filename}`)
+    previous = { name, filename, existing: false }
+    plan.push(previous)
   }
   return plan
 }

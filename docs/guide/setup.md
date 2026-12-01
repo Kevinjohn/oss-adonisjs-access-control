@@ -51,8 +51,9 @@ existing migrations in subdirectories as Lucid does, and publishes a later relea
 beside the last released one already present, so a membership migration you moved into
 `database/migrations/prior/` receives its successors there.
 
-Configure stops before writing anything when the order cannot be kept, and names the file and
-the cause:
+Configure verifies each released stub body against its recorded SHA-256, including when a
+migration already exists. It stops before writing anything if verification fails or the
+migration order cannot be kept. The error names the file and the cause:
 
 | Cause                                                                    | Example message fragment                                                                                 |
 | ------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------- |

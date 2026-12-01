@@ -20,7 +20,7 @@ for (const operation of ['add', 'changeRole', 'setStatus', 'grant', 'acceptInvit
       const entered = Promise.withResolvers<void>()
       const release = Promise.withResolvers<void>()
       let gated = false
-      f.config.attach(f.db, {
+      const memberships = f.membershipsWithRunner({
         ...f.runner,
         async lockRow(trx, table, id) {
           if (!gated && table === f.names.scope) {
@@ -42,16 +42,16 @@ for (const operation of ['add', 'changeRole', 'setStatus', 'grant', 'acceptInvit
       }
       const write =
         operation === 'add'
-          ? f.config.memberships.add(input)
+          ? memberships.add(input)
           : operation === 'changeRole'
-            ? f.config.memberships.changeRole(input)
+            ? memberships.changeRole(input)
             : operation === 'setStatus'
-              ? f.config.memberships.setStatus(input)
+              ? memberships.setStatus(input)
               : f.runner.transaction(f.db, (trx) => {
                   input.trx = trx
                   return operation === 'grant'
-                    ? f.config.memberships.grant(input as typeof input & { trx: Trx })
-                    : f.config.memberships.acceptInvitation(input as typeof input & { trx: Trx })
+                    ? memberships.grant(input as typeof input & { trx: Trx })
+                    : memberships.acceptInvitation(input as typeof input & { trx: Trx })
                 })
       await entered.promise
       input.role = 'owner'
@@ -61,7 +61,7 @@ for (const operation of ['add', 'changeRole', 'setStatus', 'grant', 'acceptInvit
       const membership = await write
       assert.equal(membership.role, operation === 'setStatus' ? 'viewer' : 'editor', operation)
       assert.equal(membership.status, operation === 'setStatus' ? 'suspended' : 'active', operation)
-      const stored = await f.config.memberships.find(scopeId, target)
+      const stored = await memberships.find(scopeId, target)
       assert.equal(stored?.role, membership.role, operation)
       assert.equal(stored?.status, membership.status, operation)
       const [change] = f.changes
@@ -131,7 +131,7 @@ test.group('membership transaction retries', () => {
       const retry = new Error('retry transaction')
       const locks: Array<[string, number | string]> = []
       let first = true
-      f.config.attach(f.db, {
+      const memberships = f.membershipsWithRunner({
         ...f.runner,
         async transaction(database, callback) {
           try {
@@ -157,7 +157,7 @@ test.group('membership transaction retries', () => {
       const actorId = String(owner).toUpperCase()
       const userId = String(target).toUpperCase()
       const result = await codeOf(
-        f.config.memberships.add({ scopeId, actor: { id: actorId }, userId, role: 'editor' })
+        memberships.add({ scopeId, actor: { id: actorId }, userId, role: 'editor' })
       )
       assert.deepEqual(locks, [
         [f.names.users, target],

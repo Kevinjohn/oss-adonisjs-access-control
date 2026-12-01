@@ -25,7 +25,7 @@ import { requireValidKey } from './keys.ts'
 import { readStoredParentId, resolveStoredParentId } from './stored_keys.ts'
 import { lockScope, lockScopes, lockUsers, sortUniqueKeys, haveSameKeys } from './locks.ts'
 import type { ScopeAccess } from './locks.ts'
-import { decodeCursor, encodeCursor } from './pagination.ts'
+import { createInvalidCursorError, decodeCursor, encodeCursor } from './pagination.ts'
 import { classifyMembership, holdsOwnership, isMembershipStatus } from './membership_state.ts'
 import { decideHistoricalRoleManagement } from './rules.ts'
 import type {
@@ -491,7 +491,9 @@ export class MembershipService<Role extends string = string> {
         throw new E_ACCESS_CONTROL_FORBIDDEN()
       const query = trx.from(this.#table).where('scope_id', scopeId)
       if (cursor) {
-        const after = this.#runner.sqlTimestamp(trx, this.#runner.readTimestamp(cursor.createdAt)!)
+        const timestamp = this.#runner.readTimestamp(cursor.createdAt)
+        if (!timestamp?.isValid) throw createInvalidCursorError()
+        const after = this.#runner.sqlTimestamp(trx, timestamp)
         query.where((sub) => {
           sub
             .where('created_at', '>', after)

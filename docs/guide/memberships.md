@@ -66,7 +66,8 @@ refusal for every actor-authorised operation.
 - `listForScope` requires `members:list`, pages by `created_at` then `id` with an opaque cursor,
   and accepts a `limit` from 1 to 100 (default 25). Authorization and page retrieval share one
   transaction.
-  Each page returns `{ items, nextCursor }`.
+  Membership timestamps use millisecond precision. A cursor with an unreadable timestamp
+  returns `E_ACCESS_CONTROL_INVALID_INPUT`. Each page returns `{ items, nextCursor }`.
   Use `nextCursor` as the next call's `cursor`. It is `null` on the last or an empty page, where
   an empty page has `items: []`.
 - `add` requires the user row to exist (`USER_NOT_FOUND`) and no existing membership

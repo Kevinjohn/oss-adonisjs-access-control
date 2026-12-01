@@ -23,9 +23,8 @@ export default class AccessControlProvider {
     })
   }
 
-  /** Resolve the instance at boot when `config/access_control.ts` exists. */
+  /** Resolve the instance at boot and fail when `config/access_control.ts` is missing or invalid. */
   async boot(): Promise<void> {
-    if (this.app.config.get('access_control') === undefined) return
     await this.app.container.make('access_control.manager')
   }
 }
