@@ -3,7 +3,7 @@
 As an application operator, I want to configure Access Control so that the application can use the package with its actual scope schema.
 
 **Status:** Operator
-**Access:** Operator configures roles, schema and provider after Account Kit v0.13.0 is installed.
+**Access:** Operator configures roles, schema and provider after Account Kit v0.14.0 is installed.
 **Entry:** After Account Kit has created `account_kit.ts` in the app config directory, run `node ace configure @kevinjohn/adonisjs-access-control --scope-table=<table>`.
 **Documentation:** [setup.md](../docs/guide/setup.md)
 **Source:** [configure.ts](../configure.ts)

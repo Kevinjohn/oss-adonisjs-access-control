@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.8.0 - 2026-12-01
+
+- Require Account Kit `0.14.0` exactly and test the optional admission integration with
+  Account Admission `0.5.0`.
 - Update combined starter app and recipe links to Starter Examples v0.19.0.
 
 ## 0.7.0 - 2026-11-30

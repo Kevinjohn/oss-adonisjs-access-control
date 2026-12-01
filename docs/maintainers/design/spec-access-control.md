@@ -264,7 +264,7 @@ changelog, packs, and publishes the prerelease with the SHA-256.
 | `@adonisjs/bouncer`               | `^4.0.0`                                    | no       |
 | `@adonisjs/auth`                  | `^10.0.0`                                   | no       |
 | `luxon`                           | `^3.4.4` (the Luxon peer of Lucid `22.4.2`) | no       |
-| `@kevinjohn/adonisjs-account-kit` | `0.13.0`                                    | no       |
+| `@kevinjohn/adonisjs-account-kit` | `0.14.0`                                    | no       |
 | `typescript`                      | `^5.9.3 \|\| ^6.0.3`                        | yes      |
 
 ### 1.13 Template manifest
