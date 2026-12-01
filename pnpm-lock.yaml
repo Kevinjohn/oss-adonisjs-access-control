@@ -51,8 +51,8 @@ importers:
         specifier: ^5.3.0
         version: 5.4.0
       '@kevinjohn/adonisjs-account-admission':
-        specifier: https://github.com/Kevinjohn/oss-adonisjs-account-admission/releases/download/v0.5.0/kevinjohn-adonisjs-account-admission-0.5.0.tgz
-        version: https://github.com/Kevinjohn/oss-adonisjs-account-admission/releases/download/v0.5.0/kevinjohn-adonisjs-account-admission-0.5.0.tgz(647fa31dde6d6ed9f648d07af3fb547e)
+        specifier: https://github.com/Kevinjohn/oss-adonisjs-account-admission/releases/download/v0.6.0/kevinjohn-adonisjs-account-admission-0.6.0.tgz
+        version: https://github.com/Kevinjohn/oss-adonisjs-account-admission/releases/download/v0.6.0/kevinjohn-adonisjs-account-admission-0.6.0.tgz(647fa31dde6d6ed9f648d07af3fb547e)
       '@kevinjohn/adonisjs-account-kit':
         specifier: https://github.com/Kevinjohn/oss-adonisjs-account-kit/releases/download/v0.14.0/kevinjohn-adonisjs-account-kit-0.14.0.tgz
         version: https://github.com/Kevinjohn/oss-adonisjs-account-kit/releases/download/v0.14.0/kevinjohn-adonisjs-account-kit-0.14.0.tgz(7b19351281d6d5f67214ba6701e75b7f)
@@ -897,9 +897,9 @@ packages:
   '@jridgewell/trace-mapping@0.3.31':
     resolution: {integrity: sha512-zzNR+SdQSDJzc8joaeP8QQoCQr8NuYx2dIIytl1QeBEZHJ9uW6hebsrYgbz8hJwUQao3TWCMtmfV8Nu1twOLAw==}
 
-  '@kevinjohn/adonisjs-account-admission@https://github.com/Kevinjohn/oss-adonisjs-account-admission/releases/download/v0.5.0/kevinjohn-adonisjs-account-admission-0.5.0.tgz':
-    resolution: {integrity: sha512-ZRYuzdntcphbFDED6GPoiIQym5Ir8pl0/sq3Zgx9zvlkHZEdroOKI9t7B/VW4r9TmDHHnXj+xasXJSSjXvfYpg==, tarball: https://github.com/Kevinjohn/oss-adonisjs-account-admission/releases/download/v0.5.0/kevinjohn-adonisjs-account-admission-0.5.0.tgz}
-    version: 0.5.0
+  '@kevinjohn/adonisjs-account-admission@https://github.com/Kevinjohn/oss-adonisjs-account-admission/releases/download/v0.6.0/kevinjohn-adonisjs-account-admission-0.6.0.tgz':
+    resolution: {integrity: sha512-L646XL7+k1DQRoiNyhHGNqs+wE133s56mpg4eZv+jQcrDRq+Zx/tUXw/1OxxqLez4CMQMDhXpHuO3g6J4NmC/g==, tarball: https://github.com/Kevinjohn/oss-adonisjs-account-admission/releases/download/v0.6.0/kevinjohn-adonisjs-account-admission-0.6.0.tgz}
+    version: 0.6.0
     engines: {node: '>=24.0.0'}
     peerDependencies:
       '@adonisjs/assembler': ^8.6.0
@@ -4757,7 +4757,7 @@ snapshots:
       '@jridgewell/resolve-uri': 3.1.2
       '@jridgewell/sourcemap-codec': 1.6.0
 
-  '@kevinjohn/adonisjs-account-admission@https://github.com/Kevinjohn/oss-adonisjs-account-admission/releases/download/v0.5.0/kevinjohn-adonisjs-account-admission-0.5.0.tgz(647fa31dde6d6ed9f648d07af3fb547e)':
+  '@kevinjohn/adonisjs-account-admission@https://github.com/Kevinjohn/oss-adonisjs-account-admission/releases/download/v0.6.0/kevinjohn-adonisjs-account-admission-0.6.0.tgz(647fa31dde6d6ed9f648d07af3fb547e)':
     dependencies:
       '@adonisjs/core': 7.6.0(@adonisjs/assembler@8.6.0(typescript@5.9.3))(@vinejs/vine@4.4.0)(supports-color@10.2.2)(youch@4.1.1)
       '@adonisjs/limiter': 3.0.1(@adonisjs/assembler@8.6.0(typescript@5.9.3))(@adonisjs/core@7.6.0(@adonisjs/assembler@8.6.0(typescript@5.9.3))(@vinejs/vine@4.4.0)(supports-color@10.2.2)(youch@4.1.1))(@adonisjs/lucid@22.4.2(@adonisjs/assembler@8.6.0(typescript@5.9.3))(@adonisjs/core@7.6.0(@adonisjs/assembler@8.6.0(typescript@5.9.3))(@vinejs/vine@4.4.0)(supports-color@10.2.2)(youch@4.1.1))(@vinejs/vine@4.4.0)(better-sqlite3@13.0.3)(luxon@3.7.2)(mysql2@3.24.6(@types/node@24.19.2))(pg@8.23.1)(supports-color@10.2.2))

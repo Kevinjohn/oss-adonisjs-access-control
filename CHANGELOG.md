@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.8.1 - 2026-12-01
+
+- Test the optional admission integration with Account Admission `0.6.0`.
+
 ## 0.8.0 - 2026-12-01
 
 - Require Account Kit `0.14.0` exactly and test the optional admission integration with
