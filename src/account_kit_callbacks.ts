@@ -6,7 +6,11 @@
 import app from '@adonisjs/core/services/app'
 import type { AccountUser, Trx } from '@kevinjohn/adonisjs-account-kit'
 import type { AccessControl } from './define.ts'
-import { E_ACCESS_CONTROL_INVALID_INPUT, E_ACCESS_CONTROL_SCOPE_NOT_FOUND } from './errors.ts'
+import {
+  E_ACCESS_CONTROL_INVALID_CONFIG,
+  E_ACCESS_CONTROL_INVALID_INPUT,
+  E_ACCESS_CONTROL_SCOPE_NOT_FOUND,
+} from './errors.ts'
 import { isCanonicalKey } from './keys.ts'
 import type { Membership, UserKey } from './types.ts'
 
@@ -28,6 +32,21 @@ async function resolveAccessControl(): Promise<AccessControl> {
 
 type AdmissionMode = NonNullable<AccessControlKitCallbackOptions['admission']>
 
+function resolveAdmissionMode(mode: unknown): AdmissionMode {
+  switch (mode) {
+    case undefined:
+      return 'optional'
+    case 'required':
+    case 'optional':
+    case false:
+      return mode
+    default:
+      throw new E_ACCESS_CONTROL_INVALID_CONFIG(
+        "access-control: admission must be 'required', 'optional' or false"
+      )
+  }
+}
+
 async function checkAdmission({
   userId,
   trx,
@@ -38,7 +57,7 @@ async function checkAdmission({
   mode: AdmissionMode
 }): Promise<boolean> {
   if (mode === false) return true
-  if (!app.container.hasBinding(admissionBinding)) return mode === 'optional' || mode === true
+  if (!app.container.hasBinding(admissionBinding)) return mode === 'optional'
   const admission = (await app.container.make(admissionBinding)) as AdmissionService
   return admission.isAdmitted(userId, trx)
 }
@@ -141,7 +160,7 @@ class AccountKitCallbacks implements AccessControlKitCallbacks {
   readonly exportAccountData: AccessControlKitCallbacks['exportAccountData']
 
   constructor(options: AccessControlKitCallbackOptions) {
-    const admission = options.admission ?? 'optional'
+    const admission = resolveAdmissionMode(options.admission)
     this.authorize = {
       async invite(actor, role, context) {
         return checkInvitationPermission({
@@ -171,14 +190,15 @@ class AccountKitCallbacks implements AccessControlKitCallbacks {
       },
     }
     this.onInvitationAccepted = async (user, invitation, trx) => {
-      if (invitation.scope !== null) {
+      const scope = invitation.scope
+      if (scope !== null && scope !== undefined) {
         const access = await resolveAccessControl()
-        if (readCanonicalInvitationScope(access, invitation.scope) === null)
+        if (readCanonicalInvitationScope(access, scope) === null)
           throw new E_ACCESS_CONTROL_INVALID_INPUT(
             `invitation ${invitation.id}: scope must be a canonical ${access.config.scope.keyType} key`
           )
         await access.memberships.acceptInvitation({
-          scopeId: invitation.scope,
+          scopeId: scope,
           userId: user.id,
           role: invitation.role,
           invitationId: invitation.id,

@@ -1,5 +1,6 @@
 import { test } from '@japa/runner'
-import { membershipFixture } from './helpers/fixture.ts'
+import { codeOf, membershipFixture } from './helpers/fixture.ts'
+import { testEngine } from './helpers/database.ts'
 import type { Trx } from '../src/types.ts'
 
 for (const operation of ['add', 'changeRole', 'setStatus', 'grant', 'acceptInvitation'] as const) {
@@ -109,4 +110,67 @@ test('acceptInvitation captures the recipient before its first parent lookup', a
   } finally {
     await f.cleanup()
   }
+})
+
+test.group('membership transaction retries', () => {
+  test('managed membership writes resolve original key spellings on each transaction attempt', async ({
+    assert,
+  }) => {
+    const f = await membershipFixture({ keyType: 'string', caseInsensitiveKeys: true })
+    try {
+      const scope = await f.createScope()
+      const owner = 'tchalla'
+      const target = 'shuri'
+      await f.db.table(f.names.users).insert([
+        { id: owner, name: "T'Challa" },
+        { id: target, name: 'Shuri' },
+      ])
+      await f.memberships.createFirstMember({ scopeId: scope, userId: owner })
+      f.changes.length = 0
+
+      const retry = new Error('retry transaction')
+      const locks: Array<[string, number | string]> = []
+      let first = true
+      f.config.attach(f.db, {
+        ...f.runner,
+        async transaction(database, callback) {
+          try {
+            return await f.runner.transaction(database, callback)
+          } catch (error) {
+            if (error !== retry) throw error
+            first = false
+          }
+          // The parent rows disappear between attempts, so fall back to the original input spelling.
+          await f.db.from(f.names.memberships).where('scope_id', scope).delete()
+          await f.db.from(f.names.scope).where('id', scope).delete()
+          await f.db.from(f.names.users).whereIn('id', [owner, target]).delete()
+          return f.runner.transaction(database, callback)
+        },
+        async lockRow(trx, table, id) {
+          locks.push([table, id])
+          if (first && table === f.names.scope) throw retry
+          await f.runner.lockRow(trx, table, id)
+        },
+      })
+
+      const scopeId = String(scope).toUpperCase()
+      const actorId = String(owner).toUpperCase()
+      const userId = String(target).toUpperCase()
+      const result = await codeOf(
+        f.config.memberships.add({ scopeId, actor: { id: actorId }, userId, role: 'editor' })
+      )
+      assert.deepEqual(locks, [
+        [f.names.users, target],
+        [f.names.users, owner],
+        [f.names.scope, scope],
+        [f.names.users, userId],
+        [f.names.users, actorId],
+        [f.names.scope, scopeId],
+      ])
+      assert.equal(result, 'E_ACCESS_CONTROL_FORBIDDEN')
+      assert.deepEqual(f.changes, [])
+    } finally {
+      await f.cleanup()
+    }
+  }).skip(testEngine === 'pg', 'Case-insensitive fixture keys')
 })

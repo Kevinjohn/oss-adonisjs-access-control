@@ -1,7 +1,10 @@
 import { test } from '@japa/runner'
 import type { AccountKitConfig } from '@kevinjohn/adonisjs-account-kit'
 import { withInvitationEvidence } from '@kevinjohn/adonisjs-account-admission'
-import { accessControlKitCallbacks } from '../src/account_kit/main.ts'
+import {
+  accessControlKitCallbacks,
+  type AccessControlKitCallbackOptions,
+} from '../src/account_kit/main.ts'
 
 test('composes callback functions with Account Kit', ({ expectTypeOf }) => {
   const kitCallbacks = accessControlKitCallbacks({ admission: 'required' })
@@ -23,6 +26,10 @@ test('composes callback functions with Account Kit', ({ expectTypeOf }) => {
     onInvitationAccepted: kitCallbacks.onInvitationAccepted,
   })
   expectTypeOf(composed).toEqualTypeOf<typeof kitCallbacks>()
+
+  expectTypeOf<AccessControlKitCallbackOptions['admission']>().toEqualTypeOf<
+    'required' | 'optional' | false | undefined
+  >()
 
   expectTypeOf<{ lazy: true }>().not.toExtend<
     NonNullable<Parameters<typeof accessControlKitCallbacks>[0]>

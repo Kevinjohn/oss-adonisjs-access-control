@@ -6,7 +6,7 @@ import {
   TransactionManager,
 } from '@kevinjohn/adonisjs-account-kit/transaction'
 import { DateTime } from 'luxon'
-import type { TransactionRunner } from './types.ts'
+import type { TransactionRunner, Trx } from './types.ts'
 
 export type KitRunner = TransactionRunner
 
@@ -15,12 +15,24 @@ export { readTimestamp, sqlTimestamp }
 /** Adapts Account Kit's database-bound transaction manager to the attach contract. */
 export function createKitRunner(db: Database): KitRunner {
   const transactions = new TransactionManager(db)
+  const activeManagers = new WeakMap<Trx, TransactionManager>()
   return {
     source: 'account-kit',
     transaction(database, callback) {
-      return (database === db ? transactions : new TransactionManager(database)).run(callback)
+      const manager = database === db ? transactions : new TransactionManager(database)
+      return manager.run(async (trx) => {
+        activeManagers.set(trx, manager)
+        try {
+          return await callback(trx)
+        } finally {
+          activeManagers.delete(trx)
+        }
+      })
     },
-    lockRow: transactions.lockRow.bind(transactions),
+    lockRow(trx, table, id) {
+      // For caller-owned transactions, Account Kit verifies the supplied transaction directly.
+      return (activeManagers.get(trx) ?? transactions).lockRow(trx, table, id)
+    },
     sqlTimestamp(client, at = DateTime.utc()) {
       return sqlTimestamp(client, at)
     },

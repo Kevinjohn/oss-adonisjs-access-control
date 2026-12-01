@@ -1,5 +1,6 @@
 import { rejects } from 'node:assert/strict'
 import { test } from '@japa/runner'
+import { testEngine } from './helpers/database.ts'
 import { codeOf, membershipFixture, type MembershipFixture } from './helpers/fixture.ts'
 
 const actor = (id: number | string) => ({ id })
@@ -379,6 +380,55 @@ test.group('memberships: trusted operations (spec 5.3 to 5.6)', (group) => {
     )
     assert.lengthOf(f.changes, 1)
   })
+
+  test('prepareAccountDeletion checks ownership using the membership read after locking its scope', async ({
+    assert,
+  }) => {
+    const scopeId = await f.createScope()
+    const userId = await f.createUser('Carol Danvers')
+    const owner = await f.createUser('Wanda Maximoff')
+    await f.memberships.createFirstMember({ scopeId, userId: owner })
+    await f.memberships.add({ scopeId, actor: actor(owner), userId, role: 'editor' })
+    f.changes.length = 0
+    f.config.attach(f.db, {
+      ...f.runner,
+      async lockRow(trx, table, id) {
+        if (table === f.names.scope) {
+          await trx
+            .from(f.names.memberships)
+            .where({ scope_id: scopeId, user_id: owner })
+            .update({ role: 'admin' })
+          await trx
+            .from(f.names.memberships)
+            .where({ scope_id: scopeId, user_id: userId })
+            .update({ role: 'owner' })
+        }
+        await f.runner.lockRow(trx, table, id)
+      },
+    })
+    const result = await codeOf(
+      f.runner.transaction(f.db, async (trx) => {
+        await f.runner.lockRow(trx, f.names.users, userId)
+        await f.config.memberships.prepareAccountDeletion({ userId, trx })
+      })
+    )
+    assert.equal(result, 'E_ACCESS_CONTROL_LAST_OWNER')
+    const member = await f.memberships.find(scopeId, userId)
+    assert.equal(member?.role, 'editor')
+    assert.deepEqual(f.changes, [])
+  })
+
+  test('prepareAccountDeletion requires the SQLite writer lock even without memberships', async ({
+    assert,
+  }) => {
+    const userId = await f.createUser('Kamala Khan')
+    await assert.rejects(
+      () => f.db.transaction((trx) => f.memberships.prepareAccountDeletion({ userId, trx })),
+      /requires a transaction from TransactionManager.run/
+    )
+    await f.runner.transaction(f.db, (trx) => f.memberships.prepareAccountDeletion({ userId, trx }))
+    assert.deepEqual(f.changes, [])
+  }).skip(testEngine !== 'sqlite', 'SQLite writer lock')
 
   test('deleting a scope or user row with memberships present fails on the RESTRICT key', async ({
     assert,

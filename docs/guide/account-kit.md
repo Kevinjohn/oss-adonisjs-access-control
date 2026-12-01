@@ -51,7 +51,7 @@ with the account and invitation consumption if a later one fails.
 kit's acceptance transaction. A deleted scope, a role that no longer exists, the owner role or an
 existing membership makes the whole acceptance fail, so no account is created for an invitation
 that cannot be honoured. Invitations are stored grants: acceptance does not check the inviter
-again. An invitation without a scope skips membership creation and still calls any host callback
+again. An invitation with a null or omitted scope skips membership creation and still calls any host callback
 supplied to `accessControlKitCallbacks`.
 
 An outstanding aliased invitation prevents acceptance of the matching batch, including when a
@@ -85,9 +85,11 @@ In required mode, all three invitation authorization callbacks deny the request 
 is missing. With the provider registered, the callbacks also require
 `AccountAdmission.isAdmitted(actor.id, trx)` to return true.
 
-Use `admission: 'optional'` (the default, also written as `admission: true`) to check admission
-whenever the provider is registered and otherwise apply the membership and role rules alone.
-With `admission: false`, the callbacks always use the membership and role rules alone.
+Use `admission: 'optional'` (the default) to check admission whenever the provider is registered
+and otherwise apply the membership and role rules alone. With `admission: false`, the callbacks
+always use the membership and role rules alone. Invalid values throw
+`E_ACCESS_CONTROL_INVALID_CONFIG` when you create the callbacks. Replace an existing
+`admission: true` with `'optional'` or omit the option.
 
 With admission evidence enabled, compose Account Admission's helper around the package callback so the
 evidence row and the membership are written in one transaction:
@@ -102,8 +104,10 @@ onInvitationAccepted: withInvitationEvidence(kitCallbacks.onInvitationAccepted)
 
 `onAccountDeletingTransaction` removes every membership of the account inside the kit's deletion
 transaction, emitting `membership.removed` with `reason: 'account_deleted'` for each, so the
-foreign key lets the account row go afterwards. Account deletion fails with `E_ACCESS_CONTROL_LAST_OWNER` while an account holds a scope's
-owner role, including while suspended. Transfer ownership first. Pass an existing
+foreign key lets the account row go afterwards. The callback re-reads memberships after locking
+their scopes and requires the SQLite writer lock even when there are no memberships. Account
+deletion fails with `E_ACCESS_CONTROL_LAST_OWNER` while an account holds a scope's owner role,
+including while suspended. Transfer ownership first. Pass an existing
 `onAccountDeletingTransaction` callback in `accessControlKitCallbacks({ onAccountDeletingTransaction })`
 to chain it in the same transaction after memberships are removed.
 

@@ -20,7 +20,7 @@ function user(id: number): AccountUser {
 
 function invitation(input: {
   id: number
-  scope: string | null
+  scope: string | null | undefined
   role: string
   email?: string
 }): Invitation {
@@ -57,6 +57,15 @@ async function fixture(booted: TestApp) {
   return { access, createUser, createScope, inTrx, membershipRows, countScopes }
 }
 
+test('callback configuration rejects invalid admission modes before an app boots', ({ assert }) => {
+  for (const admission of ['sometimes', true, null]) {
+    assert.throws(
+      () => accessControlKitCallbacks({ admission: admission as never }),
+      /admission must be 'required', 'optional' or false/
+    )
+  }
+})
+
 test.group('Account Kit callbacks: authorize (spec 9)', (group) => {
   let booted: TestApp
   let f: Awaited<ReturnType<typeof fixture>>
@@ -83,7 +92,7 @@ test.group('Account Kit callbacks: authorize (spec 9)', (group) => {
     assert.isFalse(await admissionRequired.authorize.invite(actor, 'editor', context))
     assert.isFalse(await admissionRequired.authorize.manageInvitation(actor, inv))
     assert.isFalse(await admissionRequired.authorize.listInvitations(actor, context))
-    for (const admission of ['optional', true] as const) {
+    for (const admission of ['optional', undefined] as const) {
       const { authorize } = accessControlKitCallbacks({ admission })
       assert.isTrue(await authorize.invite(actor, 'editor', context))
     }
@@ -315,6 +324,27 @@ test.group('Account Kit callbacks: acceptance, deletion and export (spec 9)', (g
         ['membership.invitation_accepted', second, 12],
       ]
     )
+  })
+
+  test('an invitation with undefined scope only invokes the app acceptance callback', async ({
+    assert,
+  }) => {
+    const invited = { ...user(await f.createUser()), email: 'steve.rogers@example.com' }
+    const invite = invitation({ id: 21, scope: undefined, email: invited.email, role: 'editor' })
+    const called: unknown[][] = []
+    const { onInvitationAccepted } = accessControlKitCallbacks({
+      async onInvitationAccepted(...args) {
+        called.push(args)
+      },
+    })
+    await f.inTrx(async (trx) => {
+      await onInvitationAccepted(invited, invite, trx)
+      assert.lengthOf(called, 1)
+      assert.strictEqual(called[0][0], invited)
+      assert.strictEqual(called[0][1], invite)
+      assert.strictEqual(called[0][2], trx)
+    })
+    assert.deepEqual(await f.membershipRows(Number(invited.id)), [])
   })
 
   test('acceptance fails as a whole for a deleted scope, a renamed role, the owner role or an existing membership', async ({
