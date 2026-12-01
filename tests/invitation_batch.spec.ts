@@ -2,6 +2,7 @@ import { test } from '@japa/runner'
 import { AccountKit, defineConfig } from '@kevinjohn/adonisjs-account-kit'
 import type { AccountUser, UsersAdapter } from '@kevinjohn/adonisjs-account-kit'
 import { DateTime } from 'luxon'
+import { defineAccessControl } from '../index.ts'
 import { accessControlKitCallbacks } from '../src/account_kit/main.ts'
 import { createKitRunner } from '../src/kit_transaction.ts'
 import { bootTestApp } from './helpers/app.ts'
@@ -49,16 +50,17 @@ test('Kit accepts canonical batches in stored scope order and rolls back a late 
       table.timestamp('updated_at', { useTz: true, precision: 3 }).notNullable()
       table.unique(['email', 'scope'])
     })
-    const access = await booted.app.container.make('access_control.manager')
+    const configured = await booted.app.container.make('access_control.manager')
     const runner = createKitRunner(db)
     const locks: string[] = []
-    access.attach(db, {
+    const access = defineAccessControl(configured.config).attach(db, {
       ...runner,
       async lockRow(trx, table, id) {
         if (table === booted.names.scope) locks.push(String(id))
         return runner.lockRow(trx, table, id)
       },
     })
+    booted.app.container.bindValue('access_control.manager', access)
     for (const scope of ['B', 'a'])
       await db.table(booted.names.scope).insert({ id: scope, name: scope })
     const [owner] = await db

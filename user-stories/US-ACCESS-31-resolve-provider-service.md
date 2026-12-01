@@ -12,28 +12,24 @@ As an application developer, I want to obtain the configured Access Control sing
 ## Acceptance criteria
 
 - The provider registers the lazy `access_control.manager` singleton. With a configured instance, boot resolves it, attaches lucid.db and the Account Kit runner, and returns the same instance to subsequent callers.
-- If the config is absent, provider boot skips resolution. Explicit resolution still requires valid config. A supplied config of the wrong type raises `InvalidArgumentsException` directing the host to export the result of `defineConfig()` from `config/access_control.ts`.
+- Provider boot and service resolution require the same configuration. A missing config or a config of the wrong type raises `InvalidArgumentsException` directing the host to export the result of `defineConfig()` from `config/access_control.ts`.
 - Import the service after app creation and use it after boot. Import without an AdonisJS app raises `RuntimeException`. For manual attachment see [US-ACCESS-28](US-ACCESS-28-attach-without-provider.md).
 
 ## User flow
 
 ```mermaid
 flowchart TD
-    A["Host registers provider"] --> B{"Config present at boot?"}
-    B -->|Yes| C{"Config valid and database integration loads?"}
+    A["Host registers provider"] --> C{"Valid config and database integration load at boot?"}
     C -->|Yes| Y["Controllers and jobs use the same attached service"]
-    C -->|No| X["Service resolution fails"]
-    B -->|No| D["Provider skips resolution at boot"]
-    D --> E["Explicit resolution with missing config fails"]
+    C -->|No| X["Boot fails with a configuration or integration error"]
 ```
 
 ## Code flow
 
 ```mermaid
 flowchart TD
-    A["Provider.register installs access_control.manager singleton"] --> B["Provider.boot checks whether config is defined"]
-    B -->|Absent| X["Skip eager resolution"]
-    B -->|Present| C["container.make(access_control.manager)"]
+    A["Provider.register installs access_control.manager singleton"] --> B["Provider.boot resolves the singleton"]
+    B --> C["container.make(access_control.manager)"]
     D["Host resolves access_control.manager"] --> C
     S["Host imports services/main"] --> T{"AdonisJS application exists?"}
     T -->|No| Q["Raise RuntimeException"]
