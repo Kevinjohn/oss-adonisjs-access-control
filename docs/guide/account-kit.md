@@ -88,7 +88,7 @@ is missing. With the provider registered, the callbacks also require
 Use `admission: 'optional'` (the default) to check admission whenever the provider is registered
 and otherwise apply the membership and role rules alone. With `admission: false`, the callbacks
 always use the membership and role rules alone. Invalid values throw
-`E_ACCESS_CONTROL_INVALID_CONFIG` when you create the callbacks. Replace an existing
+`InvalidArgumentsException` when you create the callbacks. Replace an existing
 `admission: true` with `'optional'` or omit the option.
 
 With admission evidence enabled, compose Account Admission's helper around the package callback so the

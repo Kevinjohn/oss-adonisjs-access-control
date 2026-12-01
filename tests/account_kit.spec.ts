@@ -1,4 +1,5 @@
 // Specification section 9: the Account Kit callbacks over a booted application.
+import { InvalidArgumentsException } from '@adonisjs/core/exceptions'
 import { test } from '@japa/runner'
 import type { AccountUser, Invitation } from '@kevinjohn/adonisjs-account-kit'
 import { AccountAdmission, withInvitationEvidence } from '@kevinjohn/adonisjs-account-admission'
@@ -61,6 +62,7 @@ test('callback configuration rejects invalid admission modes before an app boots
   for (const admission of ['sometimes', true, null]) {
     assert.throws(
       () => accessControlKitCallbacks({ admission: admission as never }),
+      InvalidArgumentsException,
       /admission must be 'required', 'optional' or false/
     )
   }

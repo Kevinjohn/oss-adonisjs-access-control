@@ -3,14 +3,11 @@
  * Specification section 9. The callbacks are created in `config/account_kit.ts`, before any
  * provider boots, so they resolve `AccessControl` from the container on every call.
  */
+import { InvalidArgumentsException } from '@adonisjs/core/exceptions'
 import app from '@adonisjs/core/services/app'
 import type { AccountUser, Trx } from '@kevinjohn/adonisjs-account-kit'
 import type { AccessControl } from './define.ts'
-import {
-  E_ACCESS_CONTROL_INVALID_CONFIG,
-  E_ACCESS_CONTROL_INVALID_INPUT,
-  E_ACCESS_CONTROL_SCOPE_NOT_FOUND,
-} from './errors.ts'
+import { E_ACCESS_CONTROL_INVALID_INPUT, E_ACCESS_CONTROL_SCOPE_NOT_FOUND } from './errors.ts'
 import { isCanonicalKey } from './keys.ts'
 import type { Membership, UserKey } from './types.ts'
 
@@ -41,7 +38,7 @@ function resolveAdmissionMode(mode: unknown): AdmissionMode {
     case false:
       return mode
     default:
-      throw new E_ACCESS_CONTROL_INVALID_CONFIG(
+      throw new InvalidArgumentsException(
         "access-control: admission must be 'required', 'optional' or false"
       )
   }

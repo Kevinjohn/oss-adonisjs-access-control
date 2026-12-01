@@ -874,7 +874,7 @@ Behaviour:
   if the binding is absent at call time. `'optional'` and an omitted option allow the
   membership and role checks to suffice if the binding is absent. Both modes use
   `AccountAdmission.isAdmitted(userId, trx)` when the binding exists. `false` skips that check.
-  Invalid values throw `INVALID_CONFIG` when creating the callbacks.
+  Invalid values throw `InvalidArgumentsException` when creating the callbacks.
 - **Acceptance failures fail the whole acceptance [decided].** `acceptInvitation` errors
   (`SCOPE_NOT_FOUND` for a deleted team, `UNKNOWN_ROLE`/`INVALID_INPUT` for a renamed or owner role,
   `ALREADY_MEMBER`) propagate and roll back the kit's acceptance transaction, matching #768's proposal.
