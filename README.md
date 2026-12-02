@@ -4,7 +4,7 @@
 [![Node.js 24+](https://img.shields.io/badge/node-%3E%3D24-339933)](package.json)
 [![AdonisJS 7](https://img.shields.io/badge/AdonisJS-7-5a45ff)](https://adonisjs.com)
 
-> Pre-release (`0.9.0`). Installed from GitHub releases; not published to npm.
+> Pre-release (`0.9.1`). Installed from GitHub releases; not published to npm.
 
 Team authorisation for AdonisJS 7 applications built on
 [Account Kit](https://github.com/Kevinjohn/oss-adonisjs-account-kit):
@@ -31,11 +31,11 @@ and ad-hoc owner-transfer locks across controllers, you declare your role ladder
 
 ## Install
 
-Requires Node.js 24+, AdonisJS 7, Lucid 22, Bouncer 4 and Account Kit `0.15.0`
-([0.9.0 release notes](https://github.com/Kevinjohn/oss-adonisjs-access-control/releases/tag/v0.9.0)):
+Requires Node.js 24+, AdonisJS 7, Lucid 22, Bouncer 4 and Account Kit `0.16.0`
+([0.9.1 release notes](https://github.com/Kevinjohn/oss-adonisjs-access-control/releases/tag/v0.9.1)):
 
 ```sh
-pnpm add https://github.com/Kevinjohn/oss-adonisjs-access-control/releases/download/v0.9.0/kevinjohn-adonisjs-access-control-0.9.0.tgz
+pnpm add https://github.com/Kevinjohn/oss-adonisjs-access-control/releases/download/v0.9.1/kevinjohn-adonisjs-access-control-0.9.1.tgz
 node ace configure @kevinjohn/adonisjs-access-control --scope-table=teams
 node ace migration:run
 ```
@@ -86,7 +86,7 @@ Handle refusals via `errors` (`import { errors } from '@kevinjohn/adonisjs-acces
 
 | Package                                                                                                | Role                                                                |
 | ------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------- |
-| [Account Kit](https://github.com/Kevinjohn/oss-adonisjs-account-kit)                                   | Core account lifecycle (required peer `0.15.0`)                     |
+| [Account Kit](https://github.com/Kevinjohn/oss-adonisjs-account-kit)                                   | Core account lifecycle (required peer `0.16.0`)                     |
 | [Account Admission](https://github.com/Kevinjohn/oss-adonisjs-account-admission)                       | Domain allowlists, invitation evidence and approval queues          |
 | **Access Control**                                                                                     | Team memberships, ranked roles and Bouncer abilities (this package) |
 | [Confirm Action with Password](https://github.com/Kevinjohn/oss-adonisjs-confirm-action-with-password) | Step-up password confirmation for sensitive operations              |
