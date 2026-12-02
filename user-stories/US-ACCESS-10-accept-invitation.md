@@ -14,7 +14,7 @@ As an invitee, I want to accept a scoped invitation so that acceptance creates t
 - The host can call `invitations.inspect({ token })` to display the intended email and role before acceptance. An invalid or expired token yields null. Preview leaves a valid invitation available.
 - Direct acceptance uses Account Kit’s password policy. The host can supply trusted `contextWords` for password screening when configured. A failed password check prevents acceptance.
 - Accepting by token creates the account; a token for an already registered email is refused and no account is created. Matched invitations (social sign-up, activation, confirming password reset) run the same callback after the user row exists, including the new row created by social sign-up.
-- For a scoped invitation, scope must use canonical configured key spelling and, for string keys, match the stored parent spelling exactly; invalid scope is refused.
+- For a scoped invitation, scope must use canonical configured key spelling and, for string keys, match the stored parent spelling exactly; invalid scope is refused. Acceptance honors the stored grant without rechecking the inviter or admission.
 - For scoped invitations, trusted `acceptInvitation` refuses unknown/owner roles, a deleted scope (`E_ACCESS_CONTROL_SCOPE_NOT_FOUND`), existing membership, and an empty scope when an owner role is configured, otherwise creates membership inside the Account Kit transaction. Any refusal rolls back the whole acceptance: token acceptance and social sign-up leave no new account behind, while activation and a confirming password reset roll back only that step and the existing account stays. The rollback restores the matched invitation, so every retry of that activation or reset fails the same way while the invalid invitation remains pending. Expiry or operator cleanup can clear that condition. Revocation through [US-ACCESS-24](US-ACCESS-24-revoke-invitation.md) requires authorization while the scope and role still qualify. The optional host callback runs for both scoped and global invitations in that transaction.
 - Global invitation (`scope: null`) does not create team membership. Direct token acceptance returns the account after commit; an acceptance lifecycle follow-up failure can be reported after the account and memberships have committed.
 
@@ -51,9 +51,11 @@ flowchart TD
     P["Optional Kit invitations.inspect reads valid token and returns email and role or null"] -.-> K1
     K1["Kit invitations.accept: validate password, token and email, create account, consume matching invitations and confirm email"] -->|Accepted| A
     K1 -->|Validation or earlier transaction step fails| K3["Kit refuses acceptance before the integration callback"]
+    K3 -->|Recipient already registered or email uniqueness collision| R["inspectInvitation: live token returns EMAIL_ALREADY_REGISTERED; consumed or expired token returns INVALID_TOKEN"]
     K2["Kit matchInvitation: social sign-up, activation, confirming reset"] --> M{"Invitations enabled and pending matches?"}
     M -->|No| L["Kit continues without calling the hook"]
-    M -->|Yes| A
+    M -->|Yes| P2["matchInvitation consumes matching unexpired rows and reloads user"]
+    P2 --> A
     A["onInvitationAccepted(user, invitation, trx)"] --> B{"Non-null invitation scope?"}
     B -->|No| C["skip membership creation"]
     C --> F
@@ -72,4 +74,4 @@ flowchart TD
     J -->|No| Z["Matching caller owns commit and follow-ups"]
 ```
 
-**Code references:** [acceptance callback](../src/account_kit_callbacks.ts), [trusted method](../src/memberships.ts), [scope lock](../src/locks.ts), [Kit acceptance and inspection](https://github.com/Kevinjohn/oss-adonisjs-account-kit/blob/17f59f1d81854a090a8f076fee708f7ab421c106/src/invitations.ts), [Kit invitation matching](https://github.com/Kevinjohn/oss-adonisjs-account-kit/blob/17f59f1d81854a090a8f076fee708f7ab421c106/src/invitation_match.ts), [activation](https://github.com/Kevinjohn/oss-adonisjs-account-kit/blob/17f59f1d81854a090a8f076fee708f7ab421c106/src/activation_claim.ts), [password reset](https://github.com/Kevinjohn/oss-adonisjs-account-kit/blob/17f59f1d81854a090a8f076fee708f7ab421c106/src/password_reset.ts), [social account creation](https://github.com/Kevinjohn/oss-adonisjs-account-kit/blob/17f59f1d81854a090a8f076fee708f7ab421c106/src/social_account_creation.ts).
+**Code references:** [acceptance callback](../src/account_kit_callbacks.ts), [trusted method](../src/memberships.ts), [scope lock](../src/locks.ts), [Kit acceptance and inspection](https://github.com/Kevinjohn/oss-adonisjs-account-kit/blob/354d2c10ce6b8c2fb1125003dab86ccbacbc2328/src/invitations.ts), [Kit invitation matching](https://github.com/Kevinjohn/oss-adonisjs-account-kit/blob/354d2c10ce6b8c2fb1125003dab86ccbacbc2328/src/invitation_match.ts), [activation](https://github.com/Kevinjohn/oss-adonisjs-account-kit/blob/354d2c10ce6b8c2fb1125003dab86ccbacbc2328/src/activation_claim.ts), [password reset](https://github.com/Kevinjohn/oss-adonisjs-account-kit/blob/354d2c10ce6b8c2fb1125003dab86ccbacbc2328/src/password_reset.ts), [social account creation](https://github.com/Kevinjohn/oss-adonisjs-account-kit/blob/354d2c10ce6b8c2fb1125003dab86ccbacbc2328/src/social_account_creation.ts).

@@ -11,7 +11,7 @@ As an authenticated account holder, I want to enter an authorized team-scoped ro
 
 ## Acceptance criteria
 
-- Both package subpaths `./middleware` and `./scope_middleware` expose the named middleware class and the inline `scopeMiddleware` factory. A malformed input key becomes a forbidden response. Invalid persisted status or timestamps raise a configuration error from the membership reader; the middleware propagates that failure.
+- Both package subpaths `./middleware` and `./scope_middleware` expose the default `ScopeMiddleware` class and the inline `scopeMiddleware` factory. A malformed input key becomes a forbidden response. Invalid persisted status or timestamps raise a configuration error from the membership reader; the middleware propagates that failure.
 
 - Scope defaults to `ctx.params.scopeId`; host may supply `resolveScope`.
 - Missing effective user, malformed scope, no membership, suspended membership or unknown role fails with the same forbidden error.
@@ -41,7 +41,8 @@ Scope: package behaviour; the host owns team records, page rendering, route plac
 
 ```mermaid
 flowchart TD
-    A["Account Kit managed-account or admission middleware"] --> B["ctx.auth.user is effective guard identity"]
+    A["Host auth or Account Kit managed-account/admission middleware"] -->|Continues| B["ctx.auth.user is effective guard identity"]
+    A -->|Request refused| Z["Host middleware responds"]
     B --> K["ScopeMiddleware.handle clears ctx.membership at entry"]
     K --> C["Resolve scope and call memberships.findActive if a user is present"]
     C -->|Unexpected failure| X["Propagate the membership read failure"]
@@ -50,7 +51,7 @@ flowchart TD
     F --> G["AccessControl.abilities resolver reads ctx.membership"]
     G --> H{"Active membership matches subject and satisfies permission?"}
     H -->|No| I["Bouncer denies"]
-    H -->|Yes| J["App policy checks record"]
+    H -->|Yes| J["Host policy and route handler own the result"]
 ```
 
 **Code references:** [scope middleware](../src/middleware/main.ts), [active membership lookup](../src/memberships.ts), [abilities](../src/abilities.ts), [guide](../docs/guide/bouncer.md)

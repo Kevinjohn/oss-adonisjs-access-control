@@ -4,14 +4,14 @@ As an active member authorized to manage invitations, I want to resend a pending
 
 **Status:** Current when Account Kit invitations are enabled and the relevant Access Control callback is wired
 **Access:** Actor has an active membership in the canonical invitation scope and `invitations:manage`, passes the configured admission policy and can manage the invitation’s role.
-**Entry:** Account Kit `invitations.resend` invokes `authorize.manageInvitation` and then `authorize.invite` for the invitation's role and scope, from the Access Control callbacks. Kit runs both in a preflight and again inside the write transaction.
+**Entry:** Account Kit `invitations.resend` invokes `authorize.manageInvitation` and then `authorize.invite` for the invitation's role and scope, from the Access Control callbacks. Kit runs both in preflight and again inside the write transaction, after locking an unexpired invitation.
 **Documentation:** [account-kit.md](../docs/guide/account-kit.md)
 **Source:** [src/account_kit_callbacks.ts](../src/account_kit_callbacks.ts)
 **Coverage:** [`tests/account_kit.spec.ts`](../tests/account_kit.spec.ts)
 
 ## Acceptance criteria
 
-- Call `invitations.resend({ actorId, invitationId })` with a positive safe integer invitation ID. Account Kit refuses a recipient address that is already registered. A retained expired invitation can also be renewed by this action.
+- Call `invitations.resend({ actorId, invitationId })` with a positive safe integer invitation ID. Account Kit refuses a registered recipient in both preflight and the write transaction. A missing or expired invitation returns `E_ACCOUNT_KIT_INVITATION_NOT_FOUND` (404). Send a new invitation if the old one expired.
 - Callback checks the invitation’s own canonical scope and role, not a client-selected replacement.
 - Unknown role, owner role, role above actor, missing membership/permission or failed admission denies resend.
 - With `admission: 'required'`, a missing Account Admission provider refuses the request. The default `'optional'` checks admission when the provider is registered. `false` skips admission. When checked, admission must return true. See [admission modes](../docs/guide/account-kit.md#admission).
@@ -22,7 +22,7 @@ As an active member authorized to manage invitations, I want to resend a pending
 
 ```mermaid
 flowchart TD
-    A["Member requests invitation resend"] --> B{"Membership, role and configured admission checks pass?"}
+    A["Member requests invitation resend"] --> B{"Invitation unexpired, recipient unregistered and actor authorized?"}
     B -->|No| C["Account Kit refuses resend"]
     B -->|Yes| D["Account Kit rotates the link and attempts notice"]
     D -->|Delivery fails| E["Old link remains invalid; host handles delivery failure"]
@@ -34,20 +34,23 @@ Scope: package behaviour and host callback boundary; the application owns its sc
 
 ```mermaid
 flowchart TD
-    A["Kit preflight or write transaction invokes authorize.manageInvitation"] --> B["Check role, canonical scope, active membership and permission, then apply configured checkAdmission and compare rank"]
+    A["lockResendable locks and loads actor and unexpired invitation"] -->|Missing or expired| N["Throw INVITATION_NOT_FOUND"]
+    A -->|Found| B["authorize.manageInvitation: check role, canonical scope, active membership and permission, then apply configured checkAdmission and compare rank"]
     B --> D{"Allowed?"}
     D -->|No, including missing required provider| E["Return false; Kit refuses with not-found error"]
     D -->|Yes| C["Kit invokes authorize.invite; repeat the checks with invitation role and scope"]
     C --> Q{"Allowed?"}
     Q -->|No| E
-    Q -->|Yes| P{"Preflight?"}
+    Q -->|Yes| R{"Recipient address already registered?"}
+    R -->|Yes| X["Throw EMAIL_ALREADY_REGISTERED"]
+    R -->|No| P{"Preflight?"}
     P -->|Yes| W["Commit preflight; consume throttles; start write transaction and recheck"]
     W --> A
-    P -->|No| R{"Recipient address already registered?"}
-    R -->|Yes| X["Kit refuses before rotation"]
-    R -->|No| F["Kit updates token and expiry and commits"]
+    P -->|No| S["Update token and expiry only if row is still unexpired"]
+    S -->|No row updated| N
+    S -->|One row updated| F["Read updated invitation and commit"]
     F --> G["Kit attempts provision and lifecycle follow-up"]
     G -->|Follow-up fails| H["Error propagates; rotation remains committed"]
 ```
 
-**Code references:** [admission options](../src/account_kit_types.ts), [manageInvitation and invite callbacks](../src/account_kit_callbacks.ts), [invitation rules](../docs/guide/account-kit.md), [Account Kit resend](https://github.com/Kevinjohn/oss-adonisjs-account-kit/blob/17f59f1d81854a090a8f076fee708f7ab421c106/src/invitation_management.ts).
+**Code references:** [admission options](../src/account_kit_types.ts), [manageInvitation and invite callbacks](../src/account_kit_callbacks.ts), [invitation rules](../docs/guide/account-kit.md), [Account Kit resend](https://github.com/Kevinjohn/oss-adonisjs-account-kit/blob/354d2c10ce6b8c2fb1125003dab86ccbacbc2328/src/invitation_management.ts).

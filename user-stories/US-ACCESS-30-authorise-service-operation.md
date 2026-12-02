@@ -3,7 +3,7 @@
 As a host developer, I want to require a scoped permission inside my transaction before proceeding with a service operation.
 
 **Status:** Current
-**Access:** Host holds a transaction.
+**Access:** Host holds a transaction and supplies an active member with the required permission.
 **Entry:** Call `memberships.authorize({ scopeId, userId, permission, trx })`.
 **Documentation:** [Guide](../docs/guide/memberships.md)
 **Source:** [src/memberships.ts](../src/memberships.ts), [src/rules.ts](../src/rules.ts)

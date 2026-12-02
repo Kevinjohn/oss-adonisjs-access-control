@@ -19,3 +19,5 @@
 - User docs: [scope/Bouncer](../docs/guide/bouncer.md), [memberships](../docs/guide/memberships.md), [management rules](../docs/guide/rules.md), [Account Kit integration](../docs/guide/account-kit.md), [client membership summary](../docs/guide/client.md), [roles](../docs/guide/roles.md).
 
 `Current` describes the source path subject to host authentication, role configuration and database setup; it is not a runtime test result. Team boundaries are application data and can have arbitrary configured key types.
+
+Account Kit callers and their transactions are covered through the package’s [declared version](../package.json). Invitation authorization reads membership and optional admission in the callback context. The Kit owns invitation storage, expiry, token consumption and delivery. Trusted membership methods have the transaction and host authorization prerequisites recorded in their individual stories.

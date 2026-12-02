@@ -38,8 +38,10 @@ Scope: package notification point and the host-supplied awaited callback; what t
 
 ```mermaid
 flowchart TD
-    A["MembershipService write method"] --> B["lock, validate and write the membership row or rows"]
-    B --> C["#notifyMembershipChanged(change, trx)"]
+    A["MembershipService write method"] --> B["Lock and validate the operation"]
+    B -->|Unchanged role or status| N["Return existing membership without writing or calling the hook"]
+    B -->|Changes membership| W["Write membership rows"]
+    W --> C["#notifyMembershipChanged(change, trx)"]
     C --> D["config.onMembershipChanged?.(change, trx)"]
     D --> E{"Hook throws?"}
     E -->|Yes| F["error propagates; runner rolls back if trx was omitted, otherwise the caller owns rollback"]

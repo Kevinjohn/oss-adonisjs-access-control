@@ -12,7 +12,7 @@ As an active scope owner, I want to transfer scope ownership so that a scope con
 ## Acceptance criteria
 
 - Transfer is unavailable if no owner role is configured.
-- Actor must be the active owner; target must be a different active member with a configured role. A scope row that does not exist is refused with `E_ACCESS_CONTROL_SCOPE_NOT_FOUND` (404) when the scope is locked, before the actor is checked.
+- Actor must be the active owner; target must be a different active member with a configured role. A scope row that does not exist is refused with `E_ACCESS_CONTROL_FORBIDDEN` (403) when the scope is locked, before the actor is checked.
 - The target becomes owner and prior owner is demoted to highest non-owner role in same transaction; event records transfer.
 
 ## User flow
@@ -33,6 +33,7 @@ flowchart TD
     A["MembershipService.transferOwnership"] --> O{"Owner role configured?"}
     O -->|No| E["throw domain error"]
     O -->|Yes| B["transaction locks actor/target users and scope"]
+    B -->|Scope missing| E
     B --> C["require active owner, then distinct target ID, then existing active target with configured role"]
     C --> D{"Checks pass?"}
     D -->|No| E["throw domain error"]

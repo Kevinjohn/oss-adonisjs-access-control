@@ -19,7 +19,7 @@ As an active scope manager, I want to change a member role so that a member’s 
 | `role`    | API input            | Required; the next role. Must be known, non-owner and no higher than the actor.                                      |
 | `trx`     | Optional transaction | Omitted: the runner opens and commits one. Supplied: the caller owns commit and rollback.                            |
 
-- A self request for the current role returns the actor without writing; a different self role is refused. An active owner with `members:manage` can migrate a historical target role to a configured non-owner role. Other actors cannot manage historical roles. Owner targets, higher-ranked targets and invalid assignments are refused; a target who is not a member is refused with `NOT_A_MEMBER`, and a scope row that does not exist with `E_ACCESS_CONTROL_SCOPE_NOT_FOUND` (404).
+- A self request for the current role returns the actor without writing; a different self role is refused. An active owner with `members:manage` can migrate a historical target role to a configured non-owner role. Other actors cannot manage historical roles. Owner targets, higher-ranked targets and invalid assignments are refused; a target who is not a member is refused with `NOT_A_MEMBER`, and a scope row that does not exist with `E_ACCESS_CONTROL_FORBIDDEN` (403).
 - No-op role change does not write or emit an event.
 - Successful change writes new role and emits `membership.role_changed` transactionally.
 
@@ -29,7 +29,9 @@ As an active scope manager, I want to change a member role so that a member’s 
 flowchart TD
     A["Manager selects a member and new role"] --> B{"Role assignment allowed?"}
     B -->|No| C["See authorization error"]
-    B -->|Yes| D["Member has the new role"]
+    B -->|Yes| N{"Role already current?"}
+    N -->|Yes| M["No membership change"]
+    N -->|No| D["Member has the new role"]
 ```
 
 ## Code flow
@@ -39,7 +41,7 @@ Scope: package behaviour; the runner commits when `input.trx` is omitted; suppli
 ```mermaid
 flowchart TD
     A["MembershipService.changeRole"] --> B["normalize keys; reuse or open trx; resolve stored keys; lock users then scope; require known active manager"]
-    B --> X["Missing scope: SCOPE_NOT_FOUND; unknown actor role: UNKNOWN_ROLE; no active manager: FORBIDDEN"]
+    B --> X["Missing scope: FORBIDDEN; unknown actor role: UNKNOWN_ROLE; no active manager: FORBIDDEN"]
     B --> S{"Self request?"}
     S -->|Same role| G["return without write/event"]
     S -->|Different role| E["throw rule error"]

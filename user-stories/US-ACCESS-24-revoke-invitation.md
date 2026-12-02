@@ -11,7 +11,7 @@ As an active member authorized to manage invitations, I want to revoke a pending
 
 ## Acceptance criteria
 
-- `invitationId` is a positive safe integer. Account Kit can revoke any retained invitation row the actor is permitted to manage, including an expired row.
+- `invitationId` is a positive safe integer. Account Kit only revokes an unexpired invitation the actor may manage. Missing or expired rows return `E_ACCOUNT_KIT_INVITATION_NOT_FOUND` (404); failed authorization returns `E_ACCOUNT_KIT_INVITATION_MANAGEMENT_DENIED` (404).
 - Callback checks the invitation’s own canonical scope and role before allowing revoke.
 - Unknown role, owner role, role above actor, missing membership/permission or failed admission denies revoke.
 - With `admission: 'required'`, a missing Account Admission provider refuses the request. The default `'optional'` checks admission when the provider is registered. `false` skips admission. When checked, admission must return true. See [admission modes](../docs/guide/account-kit.md#admission).
@@ -21,7 +21,7 @@ As an active member authorized to manage invitations, I want to revoke a pending
 
 ```mermaid
 flowchart TD
-    A["Member chooses to revoke a pending invitation"] --> B{"Membership, role and configured admission checks pass?"}
+    A["Member chooses to revoke a pending invitation"] --> B{"Invitation is unexpired and actor authorized?"}
     B -->|No| C["Revocation is refused"]
     B -->|Yes| D["Invitation can no longer be accepted"]
     D -->|Follow-up fails| E["Host handles error; invitation remains deleted"]
@@ -33,13 +33,16 @@ Scope: package behaviour and host callback boundary; the application owns its sc
 
 ```mermaid
 flowchart TD
-    A["Kit locks actor and invitation in its transaction; invokes authorize.manageInvitation"] --> B["Reject unknown or owner role; resolve canonical scope and active membership"]
+    A["lockManagedInvitation locks and reloads actor then invitation"] -->|Missing or expired| N["Throw INVITATION_NOT_FOUND"]
+    A -->|Found unexpired row| B["authorize.manageInvitation: reject unknown or owner role; resolve canonical scope and active membership"]
     B --> C["Require invitations:manage, apply configured checkAdmission, then compare role rank"]
     C --> D{"Allowed?"}
     D -->|No, including missing required provider| E["return false; Kit refuses"]
-    D -->|Yes| F["Kit deletes invitation and commits"]
+    D -->|Yes| S["Delete only while invitation is still unexpired"]
+    S -->|No row deleted| N
+    S -->|One row deleted| F["Commit revocation"]
     F --> G["Kit runs lifecycle follow-up"]
     G -->|Follow-up fails| H["Error propagates; deletion remains committed"]
 ```
 
-**Code references:** [admission options](../src/account_kit_types.ts), [manageInvitation callback](../src/account_kit_callbacks.ts), [invitation rules](../docs/guide/account-kit.md), [Account Kit revoke](https://github.com/Kevinjohn/oss-adonisjs-account-kit/blob/17f59f1d81854a090a8f076fee708f7ab421c106/src/invitation_management.ts).
+**Code references:** [admission options](../src/account_kit_types.ts), [manageInvitation callback](../src/account_kit_callbacks.ts), [invitation rules](../docs/guide/account-kit.md), [Account Kit revoke](https://github.com/Kevinjohn/oss-adonisjs-account-kit/blob/354d2c10ce6b8c2fb1125003dab86ccbacbc2328/src/invitation_management.ts).

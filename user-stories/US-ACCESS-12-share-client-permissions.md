@@ -37,6 +37,7 @@ Scope: package behaviour; the host owns team records, page rendering, route plac
 ```mermaid
 flowchart TD
     R["Scoped request runs ScopeMiddleware.handle"] -->|Refused| X["Return forbidden for missing or ineligible membership"]
+    R -->|Storage or unexpected failure| X2["Propagate failure"]
     R -->|Allowed| A["AccessControl.buildClientMembership"]
     S["Standalone host supplies a membership or null"] --> A
     A --> B["buildClientMembershipSummary classifies membership and configured role"]

@@ -17,6 +17,10 @@ The [v0.6.0 changelog](../CHANGELOG.md#060---2026-11-30) and [callback options](
 
 The specification’s [scope deletion contract](../docs/maintainers/design/spec-access-control.md#55-scope-deletion-support) defines membership cleanup before host scope deletion. The service deletes membership rows, while Account Kit retains pending invitations. Access Control’s actor-authorized revocation needs an active membership in the existing scope, so the host must handle invitations while the scope still exists. [US-ACCESS-25](US-ACCESS-25-delete-scope-memberships.md) records this ordering, and [US-ACCESS-10](US-ACCESS-10-accept-invitation.md) records the recovery boundary. Coordination with concurrent invitation sends and recovery for invitations left after deletion remain host decisions. [Membership cleanup](../src/memberships.ts), [invitation authorization](../src/account_kit_callbacks.ts).
 
+## Release behavior
+
+Account Kit v0.16.0 rejects missing or expired invitations on resend and revoke, including when a live invitation expires after authorization and before the write. Use a fresh send when an invitation expires. [US-ACCESS-23](US-ACCESS-23-resend-invitation.md) and [US-ACCESS-24](US-ACCESS-24-revoke-invitation.md) record the current behavior. [Account Kit management source](https://github.com/Kevinjohn/oss-adonisjs-account-kit/blob/354d2c10ce6b8c2fb1125003dab86ccbacbc2328/src/invitation_management.ts).
+
 ## Service rule distinction
 
 The historical-role cleanup paths in the [membership service](../src/memberships.ts) allow the active owner to migrate or remove a historical role and suspend it, while the pure [management rules](../docs/guide/rules.md) reject unknown roles. The guide describes the pure rule; the catalogue distinguishes the service exception.
