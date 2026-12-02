@@ -38,4 +38,4 @@ flowchart TD
     E -->|Yes| G["Kit queries unexpired scoped rows and returns items and nextCursor"]
 ```
 
-**Code references:** [admission options](../src/account_kit_types.ts), [callbacks](../src/account_kit_callbacks.ts), [membership rules](../docs/guide/rules.md), [Account Kit invitation listing](https://github.com/Kevinjohn/oss-adonisjs-account-kit/blob/17f59f1d81854a090a8f076fee708f7ab421c106/src/invitation_management.ts).
+**Code references:** [admission options](../src/account_kit_types.ts), [callbacks](../src/account_kit_callbacks.ts), [membership rules](../docs/guide/rules.md), [Account Kit invitation listing](https://github.com/Kevinjohn/oss-adonisjs-account-kit/blob/354d2c10ce6b8c2fb1125003dab86ccbacbc2328/src/invitation_management.ts).

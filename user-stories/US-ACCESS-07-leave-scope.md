@@ -20,7 +20,9 @@ As a scope member, I want to leave a scope so that members can leave without nee
 
 ```mermaid
 flowchart TD
-    A["Member chooses leave scope"] --> B{"Is member the owner?"}
+    A["Member chooses leave scope"] --> M{"Membership exists in this scope?"}
+    M -->|No| X["See not-a-member error"]
+    M -->|Yes| B{"Is member the owner?"}
     B -->|Yes| C["Transfer ownership before leaving"]
     B -->|No| D["Membership ends"]
 ```

@@ -12,16 +12,20 @@ As an active scope manager, I want to add a member to a scope so that the added 
 ## Acceptance criteria
 
 - `actor: { id }`, `scopeId`, `userId` and `role` are required. `trx` is optional: the runner opens and commits a transaction when omitted; the caller owns a supplied transaction. Add uses the Kit transaction/lock process.
-- Unknown role, unknown user, existing member, inactive/missing actor or role above actor is refused. An actor who adds themselves is refused as an existing member (`E_ACCESS_CONTROL_ALREADY_MEMBER`) before the assignment checks. A scope row that does not exist is refused with `E_ACCESS_CONTROL_SCOPE_NOT_FOUND` (404) when the scope is locked, before the actor is checked.
+- Unknown or owner role, unknown user, existing member, inactive/missing actor or role above actor is refused. An actor who adds themselves is refused as an existing member (`E_ACCESS_CONTROL_ALREADY_MEMBER`) before the assignment checks. A scope row that does not exist is refused with `E_ACCESS_CONTROL_FORBIDDEN` (403) when the scope is locked, before the actor is checked.
 - Successful add creates membership and emits `membership.added` inside the same transaction.
 
 ## User flow
 
 ```mermaid
 flowchart TD
-    A["Manager submits member and role"] --> B{"Actor active and may assign role?"}
+    A["Manager submits member and role"] --> B{"Scope exists and actor can manage members?"}
     B -->|No| C["See authorization error"]
-    B -->|Yes| D{"User exists and is not already a member?"}
+    B -->|Yes| S{"Adding own account?"}
+    S -->|Yes| E
+    S -->|No| R{"Requested role assignable?"}
+    R -->|No| C
+    R -->|Yes| D{"User exists and is not already a member?"}
     D -->|No| E["See user/member error"]
     D -->|Yes| F["Member is added to scope"]
 ```
@@ -32,7 +36,7 @@ Scope: package behaviour; the runner commits when `input.trx` is omitted; suppli
 
 ```mermaid
 flowchart TD
-    A["MembershipService.add"] --> B["normalize keys; enter transaction; lock users then scope row (missing scope: SCOPE_NOT_FOUND)"]
+    A["MembershipService.add"] --> B["normalize keys; enter transaction; lock users then scope row (missing scope: FORBIDDEN)"]
     B --> C["load and require actor membership"]
     C --> S{"Actor is target?"}
     S -->|Yes| F["throw domain error"]

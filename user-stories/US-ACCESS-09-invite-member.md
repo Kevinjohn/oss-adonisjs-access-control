@@ -11,7 +11,7 @@ As an active team member allowed to invite, I want to invite a person to a scope
 
 ## Acceptance criteria
 
-- `invitations.send({ actorId, email, role, scope })` requires an existing actor, a recipient email, a role and a canonical scope for this integration. The Access Control callback receives the actor, role and scope, plus the transaction on the recheck. Account Kit validates the email and handles recipient eligibility; its role input is a string of 1–64 characters.
+- `invitations.send({ actorId, email, role, scope })` requires an existing actor, a recipient email, a role and a canonical scope for this integration. The Access Control callback receives the actor, role and scope, plus the transaction on the recheck. Account Kit validates the email and handles recipient eligibility; its role input is a string of 1–64 characters. A registered address is refused in preflight and checked again inside the write transaction. An unexpired invitation for the same normalized email and scope is refused as already pending.
 - With `admission: 'required'`, a missing Account Admission provider refuses the request. The default `'optional'` checks admission when the provider is registered. `false` skips admission. When checked, admission must return true. See [admission modes](../docs/guide/account-kit.md#admission).
 - Role above inviter, unknown role, owner role, noncanonical scope or missing permission is denied.
 - Account Kit checks invite permission in preflight and again in the write transaction; delivery follows commit. If delivery fails, the invitation remains pending.
@@ -22,7 +22,9 @@ As an active team member allowed to invite, I want to invite a person to a scope
 flowchart TD
     A["Member asks to invite a person with a role"] --> B{"Membership, role and configured admission checks pass?"}
     B -->|No| C["Account Kit refuses invitation"]
-    B -->|Yes| D["Account Kit stores invitation and attempts notice"]
+    B -->|Yes| R{"Recipient unregistered and no equivalent live invitation?"}
+    R -->|No| C
+    R -->|Yes| D["Account Kit stores invitation and attempts notice"]
     D -->|Delivery fails| E["Invitation remains pending; host handles delivery failure"]
 ```
 
@@ -37,10 +39,13 @@ flowchart TD
     C --> D["Require invitations:manage, apply configured checkAdmission, then compare role rank"]
     D --> E{"Allowed?"}
     E -->|No, including missing required provider| F["return false; Kit denies"]
-    E -->|Yes| G["Kit repeats callback in write transaction before creating invitation"]
-    G -->|Denied| F
-    G -->|Allowed and committed| H["Kit attempts delivery and lifecycle follow-up"]
+    E -->|Yes| P["Kit checks actor throttle, recipient registration and recipient throttle"]
+    P -->|Refused| R["Kit refuses send"]
+    P -->|Passes| G["storeInvitation locks and reloads actor; deletes expired rows for email and scope; rechecks authorize.invite and recipient registration"]
+    G -->|Refused| R
+    G --> S["Insert invitation; live duplicate raises INVITATION_PENDING"]
+    S -->|Committed| H["Kit attempts delivery and lifecycle follow-up"]
     H -->|Follow-up fails| I["Error propagates; invitation remains committed"]
 ```
 
-**Code references:** [admission options](../src/account_kit_types.ts), [callback factory](../src/account_kit_callbacks.ts), [Kit guide](../docs/guide/account-kit.md), [Account Kit sendInvitation](https://github.com/Kevinjohn/oss-adonisjs-account-kit/blob/17f59f1d81854a090a8f076fee708f7ab421c106/src/invitations.ts).
+**Code references:** [admission options](../src/account_kit_types.ts), [callback factory](../src/account_kit_callbacks.ts), [Kit guide](../docs/guide/account-kit.md), [Account Kit sendInvitation](https://github.com/Kevinjohn/oss-adonisjs-account-kit/blob/354d2c10ce6b8c2fb1125003dab86ccbacbc2328/src/invitations.ts).
