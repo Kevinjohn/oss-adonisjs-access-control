@@ -19,10 +19,17 @@
   `admission: true` with `admission: 'optional'` or omit the option. Invitation acceptance
   chains the application callback for both null and omitted scopes.
 
+- The provider requires a valid config at boot. An Access Control instance accepts one database
+  attachment. Scope middleware clears any previous membership before resolving the current scope.
+- Membership pagination rejects cursors whose timestamp cannot be read. Configure verifies
+  released stub checksums and the order of every new migration. Doctor inspects memberships
+  using one database snapshot.
+
 ### Migrations
 
 - Newly generated `access_control_create_memberships` migrations restrict `status` to
   `active` and `suspended` on tables created with the updated migration.
+- Newly generated membership timestamp columns use millisecond precision for cursor pagination.
 
 ## 0.8.1 - 2026-12-01
 

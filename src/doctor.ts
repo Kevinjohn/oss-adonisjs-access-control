@@ -2,7 +2,7 @@
 import { dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { RuntimeException } from '@adonisjs/core/exceptions'
-import type { Database } from '@adonisjs/lucid/database'
+import type { QueryClientContract } from '@adonisjs/lucid/types/database'
 import { requireValidKey } from './keys.ts'
 import { readTimestamp } from './kit_transaction.ts'
 import { inspectMembershipConstraints } from './membership_constraints.ts'
@@ -33,17 +33,38 @@ function buildDoctorCheck(name: string, ids: unknown[], findingCount = ids.lengt
   }
 }
 
-async function countMatchingRows(query: ReturnType<Database['from']>): Promise<number> {
+async function countMatchingRows(query: ReturnType<QueryClientContract['from']>): Promise<number> {
   const [row] = await query.clone().clearSelect().clearOrder().count('* as total')
   return Number((row as { total: unknown }).total)
 }
 
-/** Runs the checks without writing or locking. Throws when a check cannot run. */
+/** Runs the database checks in one read snapshot. Throws when a check cannot run. */
 export async function runDoctor(input: DoctorInput): Promise<DoctorReport> {
-  const { access, db } = input
+  const client = input.db.connection()
+  // SQLite's default transaction keeps one read snapshot. PostgreSQL and MySQL need an
+  // explicit isolation level so counts, samples and related checks see the same rows.
+  switch (client.dialect.name) {
+    case 'sqlite3':
+    case 'better-sqlite3':
+      return client.transaction((trx) => inspectDatabase(input, trx))
+    case 'postgres':
+    case 'mysql':
+      return client.transaction((trx) => inspectDatabase(input, trx), {
+        isolationLevel: 'repeatable read',
+      })
+    default:
+      return inspectDatabase(input, client)
+  }
+}
+
+async function inspectDatabase(
+  input: DoctorInput,
+  client: QueryClientContract
+): Promise<DoctorReport> {
+  const { access } = input
   const { membershipsTable, users, scope: scopeConfig, roles, ownerRole } = access.config
   // A fresh schema builder per call: knex queues statements on a reused builder.
-  const createSchemaBuilder = () => db.connection().schema
+  const createSchemaBuilder = () => client.schema
   const checks: DoctorCheck[] = []
 
   if (!(await createSchemaBuilder().hasTable(membershipsTable))) {
@@ -56,7 +77,7 @@ export async function runDoctor(input: DoctorInput): Promise<DoctorReport> {
   checks.push(buildDoctorCheck('memberships_table', missing))
   if (missing.length > 0) return { checks: [...checks, ...(await checkAccountKitVersion(input))] }
 
-  const constraints = await inspectMembershipConstraints(db.connection(), {
+  const constraints = await inspectMembershipConstraints(client, {
     table: membershipsTable,
     scopeTable: scopeConfig.table,
     usersTable: users.table,
@@ -71,23 +92,23 @@ export async function runDoctor(input: DoctorInput): Promise<DoctorReport> {
     input.scope === undefined
       ? undefined
       : await resolveStoredParentId(
-          db.connection(),
+          client,
           scopeConfig.table,
           scopeConfig.keyType,
           requireValidKey(scopeConfig.keyType, input.scope, 'scope')
         )
   const buildMembershipQuery = () => {
-    const query = db.from(`${membershipsTable} as m`)
+    const query = client.from(`${membershipsTable} as m`)
     return scopeId === undefined ? query : query.where('m.scope_id', scopeId)
   }
-  const listSampleIds = async (query: ReturnType<Database['from']>) => {
+  const listSampleIds = async (query: ReturnType<QueryClientContract['from']>) => {
     const found = await query.clone().select('m.id').orderBy('m.id', 'asc').limit(sampleLimit)
     return found.map((row) => row.id)
   }
   // The runtime compares roles and statuses as exact strings; MySQL's default collation does
   // not, so `EDITOR` would pass `NOT IN ('editor', ...)` there and be refused at runtime.
   const formatExactColumn = (column: string) =>
-    db.connection().dialect.name === 'mysql' ? `binary ${column}` : column
+    client.dialect.name === 'mysql' ? `binary ${column}` : column
   const buildExcludedValueQuery = (column: string, values: string[]) =>
     buildMembershipQuery().where((query) =>
       query
@@ -142,7 +163,7 @@ export async function runDoctor(input: DoctorInput): Promise<DoctorReport> {
     const queryOwnerCounts = (comparison: '=' | '>') =>
       buildMembershipQuery()
         .select('m.scope_id')
-        .select(db.raw('count(*) over() as total'))
+        .select(client.raw('count(*) over() as total'))
         .groupBy('m.scope_id')
         .havingRaw(
           `sum(case when ${formatExactColumn('m.role')} = ? and ${formatExactColumn('m.status')} = 'active' then 1 else 0 end) ${comparison} ?`,

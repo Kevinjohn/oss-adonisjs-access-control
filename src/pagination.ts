@@ -4,6 +4,11 @@ import { E_ACCESS_CONTROL_INVALID_INPUT } from './errors.ts'
 
 const MAX_CURSOR_LENGTH = 512
 
+/** The shared invalid-input exception for cursor decoding and timestamp conversion. */
+export function createInvalidCursorError() {
+  return new E_ACCESS_CONTROL_INVALID_INPUT('Invalid membership cursor')
+}
+
 export interface MembershipCursor {
   createdAt: string
   id: number
@@ -16,8 +21,6 @@ export function encodeCursor(createdAt: string, id: number): string {
 
 /** Reads a cursor from `encodeCursor`; anything else is `INVALID_INPUT`. */
 export function decodeCursor(cursor: string): MembershipCursor {
-  const createInvalidCursorError = () =>
-    new E_ACCESS_CONTROL_INVALID_INPUT('Invalid membership cursor')
   if (typeof cursor !== 'string' || cursor.length === 0 || cursor.length > MAX_CURSOR_LENGTH)
     throw createInvalidCursorError()
   let decoded: unknown

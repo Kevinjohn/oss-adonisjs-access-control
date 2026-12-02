@@ -5,6 +5,9 @@ about permission keys. Both read the same membership.
 
 ## The scope middleware
 
+Each invocation clears `ctx.membership` before looking up the current scope. A successful
+lookup sets it before the handler runs.
+
 `configure` registers `scope` as named middleware. Apply it per route or group after Account
 Kit's own middleware, never globally:
 

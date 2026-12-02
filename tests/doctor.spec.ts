@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { test } from '@japa/runner'
 import { DateTime } from 'luxon'
+import type { QueryClientContract } from '@adonisjs/lucid/types/database'
 import { Kernel, ListLoader } from '@adonisjs/core/ace'
 import AccessControlDoctor from '../commands/doctor.ts'
 import { type AccessControl, defineAccessControl } from '../index.ts'
@@ -100,6 +101,62 @@ test.group('access-control:doctor (spec 17.2)', (group) => {
     assert.equal(result.exitCode, 0, result.logs.join('\n'))
     assert.isTrue(result.logs.some((line) => line.includes('unknown_role: 0')))
     assert.isTrue(result.logs.some((line) => line.includes('account_kit_version: 0')))
+  })
+
+  test('samples, counts and owner checks share a snapshot across a committed change', async ({
+    assert,
+  }) => {
+    const { db, names } = booted
+    if (testEngine === 'sqlite') await db.rawQuery('pragma journal_mode = wal')
+    const scope = await createScope()
+    const user = idOf(await db.table(names.users).returning('id').insert({ name: 'Ororo Munroe' }))
+    const member = await rawMembership(scope, user, 'retired')
+    const knex = db.connection().getWriteClient()
+    type Client = ReturnType<QueryClientContract['getWriteClient']>['client']
+    let restoreQuery = () => {}
+    let changed = false
+    const interveneAfterSample = (
+      _rows: unknown,
+      query: { sql: string },
+      builder: { client: Client }
+    ) => {
+      if (!query.sql.includes(names.memberships) || !query.sql.includes('not in')) return
+      knex.off('query-response', interveneAfterSample)
+      const { client } = builder
+      const original = client.query
+      restoreQuery = () => {
+        client.query = original
+      }
+      client.query = async (connection: unknown, next: { sql: string }) => {
+        if (next.sql.includes('count(') && next.sql.includes('not in')) {
+          restoreQuery()
+          const count = await db
+            .from(names.memberships)
+            .where('id', member)
+            .update({ role: 'owner' })
+          assert.equal(count, 1)
+          changed = true
+        }
+        return original.call(client, connection, next)
+      }
+    }
+    knex.on('query-response', interveneAfterSample)
+    try {
+      const report = await runDoctor({ access, db, scope })
+      assert.isTrue(changed, 'Commit a membership change between its sample and count queries')
+      const findings = report.checks.filter(({ ok }) => !ok)
+      assert.deepEqual(
+        findings.map(({ name, count, sampleIds }) => [name, count, sampleIds]),
+        [
+          ['unknown_role', 1, [String(member)]],
+          ['scope_without_owner', 1, [String(scope)]],
+        ]
+      )
+      assert.deepEqual(failing(await runDoctor({ access, db, scope })), {})
+    } finally {
+      knex.off('query-response', interveneAfterSample)
+      restoreQuery()
+    }
   })
 
   test('checks empty app-owned tables for the scope/user unique pair and each restrictive reference', async ({

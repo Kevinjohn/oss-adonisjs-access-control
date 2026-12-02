@@ -58,7 +58,9 @@ Keys are not stored. Renaming a key is a code change, but a frontend reading the
 
 The provider resolves the configuration at boot and refuses to start with
 AdonisJS's `InvalidArgumentsException` when the roles, the owner role, a table name, a key type or a
-permission value is invalid, or when a required key is missing. Boot never reads the database.
+permission value is invalid, when a required key is missing or when `config/access_control.ts`
+is missing. The provider and `services/main` resolve the same container singleton. Boot never
+reads the database.
 
 ## Deployment contract
 

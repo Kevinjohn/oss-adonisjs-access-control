@@ -16,7 +16,7 @@ As an application operator, I want to attach the database and transaction runner
 | `db`     | Lucid `Database`    | Required; the connection the membership service reads and writes.                                                                                                                                                                                                       |
 | `runner` | `TransactionRunner` | Required; `{ source: 'account-kit', transaction, lockRow, sqlTimestamp, readTimestamp }`. The runner adapts Account Kit's `TransactionManager` and timestamp helpers. Access Control builds the provider's runner in [`kit_transaction.ts`](../src/kit_transaction.ts). |
 
-- `attach` returns the same `AccessControl` instance, now with `memberships` available.
+- The first `attach` returns the same `AccessControl` instance with `memberships` available. A repeated attachment throws `RuntimeException` and preserves the existing service.
 - Reading `memberships` before any attach throws `RuntimeException` with a message that names `attach(db, runner)`.
 - The provider attaches `lucid.db` and Account Kit’s runner when it resolves the configured service.
 
@@ -26,7 +26,8 @@ As an application operator, I want to attach the database and transaction runner
 flowchart TD
     A["Operator imports the access control config in a script"] --> B{"attach(db, runner) called?"}
     B -->|No| C["Using memberships fails with the missing-database error"]
-    B -->|Yes| D["Membership operations run through the supplied database and runner"]
+    B -->|First attachment| D["Membership operations run through the supplied database and runner"]
+    B -->|Repeated attachment| I["The second attachment fails and the first stays active"]
 ```
 
 ## Code flow
@@ -35,8 +36,10 @@ Scope: package instance binding; creating the database connection and runner is 
 
 ```mermaid
 flowchart TD
-    A["AccessControl.attach(db, runner)"] --> B["new MembershipService(this, db, runner)"]
-    B --> C["store in private field; instance stays frozen"]
+    A["AccessControl.attach(db, runner)"] --> I{"Already attached?"}
+    I -->|Yes| J["throw RuntimeException"]
+    I -->|No| B["new MembershipService(this, db, runner)"]
+    B --> C["Set the private attachment state to attached"]
     C --> D["return this"]
     E["access.memberships"] --> F{"Service attached?"}
     F -->|No| G["throw RuntimeException naming attach(db, runner)"]

@@ -25,6 +25,9 @@ const namePattern = /^[a-z][a-zA-Z0-9]*$/
 const keyTypes: readonly KeyType[] = ['integer', 'string', 'uuid']
 const reservedKeys = ['members:list', 'members:manage', 'invitations:manage'] as const
 
+type Attachment<Role extends string> =
+  { kind: 'unattached' } | { kind: 'attached'; service: MembershipService<Role> }
+
 function createInvalidConfigError(detail: string): InvalidArgumentsException {
   return new InvalidArgumentsException(`access-control: invalid configuration: ${detail}`)
 }
@@ -138,7 +141,7 @@ export class AccessControl<
   /** Every permission key, in declaration order. */
   readonly permissionKeys: readonly PermissionKeyOf<P>[]
   readonly #matrix: RoleMatrix
-  #service: MembershipService<R[number]> | undefined
+  #attachment: Attachment<R[number]> = { kind: 'unattached' }
 
   constructor(config: AccessControlConfig<R, P>) {
     this.#matrix = requireRoleMatrix(config)
@@ -165,8 +168,9 @@ export class AccessControl<
   }
 
   /**
-   * Binds the database and transaction runner; the provider calls this at boot. The instance
-   * stays frozen, so the binding lives in a private field.
+   * Binds the database and transaction runner once. The provider calls this at boot.
+   *
+   * @throws {RuntimeException} When the database is already attached.
    *
    * @example
    * ```ts
@@ -188,7 +192,9 @@ export class AccessControl<
    * ```
    */
   attach(db: Database, runner: TransactionRunner): this {
-    this.#service = new MembershipService<R[number]>(this, db, runner)
+    if (this.#attachment.kind === 'attached')
+      throw new RuntimeException('access-control: a database is already attached')
+    this.#attachment = { kind: 'attached', service: new MembershipService(this, db, runner) }
     return this
   }
 
@@ -201,11 +207,11 @@ export class AccessControl<
    * ```
    */
   get memberships(): MembershipService<R[number]> {
-    if (!this.#service)
+    if (this.#attachment.kind === 'unattached')
       throw new RuntimeException(
         'access-control: no database is attached; register the provider or call attach(db, runner) first'
       )
-    return this.#service
+    return this.#attachment.service
   }
 
   /**

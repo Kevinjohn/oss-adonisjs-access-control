@@ -28,7 +28,7 @@ function readAuthenticatedUser(ctx: HttpContext): { id: unknown } | null {
 /**
  * Runs after the authentication middleware. No user, a malformed scope key, no membership, a
  * suspended membership or a stored role outside the configured tuple all refuse with
- * `E_ACCESS_CONTROL_FORBIDDEN`; otherwise `ctx.membership` is set. Nothing is cached.
+ * `E_ACCESS_CONTROL_FORBIDDEN`; otherwise `ctx.membership` is set. Each invocation clears any prior membership before resolving.
  *
  * @example
  * ```ts
@@ -43,6 +43,7 @@ function readAuthenticatedUser(ctx: HttpContext): { id: unknown } | null {
 export default class ScopeMiddleware {
   /** Resolves the membership for `ctx.auth.user` in the route's scope or refuses with 403. */
   async handle(ctx: HttpContext, next: NextFn, options: ScopeMiddlewareOptions = {}) {
+    ctx.membership = undefined
     const access = await ctx.containerResolver.make('access_control.manager')
     const user = readAuthenticatedUser(ctx)
     if (!user) throw new E_ACCESS_CONTROL_FORBIDDEN()

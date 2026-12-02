@@ -15,7 +15,7 @@ As an authenticated account holder, I want to enter an authorized team-scoped ro
 
 - Scope defaults to `ctx.params.scopeId`; host may supply `resolveScope`.
 - Missing effective user, malformed scope, no membership, suspended membership or unknown role fails with the same forbidden error.
-- Success sets `ctx.membership`; generated ability resolves it at check time and matches it to Bouncer subject.
+- Each invocation clears any previous `ctx.membership` before resolving the current scope. Success sets it for the generated ability, which reads it at check time and matches it to the Bouncer subject.
 - Permission ability answers role-level permission only; record-level policies remain app-owned.
 
 - Generated Bouncer abilities use the permission key as the ability name. Guests, absent or suspended members, unknown roles and memberships belonging to another subject are denied. Edge can use colon-delimited keys and host abilities can coexist. See [Bouncer integration tests](../tests/abilities.spec.ts).
@@ -42,7 +42,8 @@ Scope: package behaviour; the host owns team records, page rendering, route plac
 ```mermaid
 flowchart TD
     A["Account Kit managed-account or admission middleware"] --> B["ctx.auth.user is effective guard identity"]
-    B --> C["ScopeMiddleware.handle resolves scope and calls memberships.findActive if a user is present"]
+    B --> K["ScopeMiddleware.handle clears ctx.membership at entry"]
+    K --> C["Resolve scope and call memberships.findActive if a user is present"]
     C -->|Unexpected failure| X["Propagate the membership read failure"]
     C -->|Missing user, invalid key, no active member or unknown role| E["E_ACCESS_CONTROL_FORBIDDEN"]
     C -->|Active member with configured role| F["Set ctx.membership and call next"]
@@ -52,4 +53,4 @@ flowchart TD
     H -->|Yes| J["App policy checks record"]
 ```
 
-**Code references:** [scope middleware](../src/middleware/main.ts), [active membership lookup](../src/memberships.ts#L358), [abilities](../src/abilities.ts), [guide](../docs/guide/bouncer.md)
+**Code references:** [scope middleware](../src/middleware/main.ts), [active membership lookup](../src/memberships.ts), [abilities](../src/abilities.ts), [guide](../docs/guide/bouncer.md)

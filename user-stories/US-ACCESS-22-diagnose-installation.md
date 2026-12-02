@@ -17,7 +17,7 @@ As an application operator, I want to diagnose the Access Control installation s
 - `runDoctor` checks that the configured memberships table and required columns exist. If present, it checks the unconditional unique scope/user pair and both restrictive parent foreign keys across the entire table, then reports null or unrecognized roles and statuses, null or unreadable timestamps, and orphan user/scope references. A row contributes once to `invalid_timestamp` if either timestamp cannot be read.
 - When an owner role is configured, scopes represented by membership rows are checked for zero or multiple active owners. Scopes without any membership rows are outside that row grouping.
 - The command reads the expected Account Kit version from the Access Control peer declaration and checks for an exact match (v0.14.0 for Access Control v0.8.0). After the application starts, a missing package or different version produces an `account_kit_version` finding. An unreadable installed manifest or one without a string version prevents the check from running. If the application fails to start, repair the dependency installation before retrying.
-- Exit code is 0 when checks are clean, 1 when checks find inconsistencies, and 2 when a check cannot run. The operation neither writes nor locks rows.
+- Exit code is 0 when checks are clean, 1 when checks find inconsistencies, and 2 when a check cannot run. The database checks use one read transaction snapshot on SQLite, PostgreSQL and MySQL. The command writes nothing and takes no explicit row locks.
 - Apart from the specific unique-pair and foreign-key checks, it does not validate database column types or all indexes, replace operational checks, or repair data; copy the published migration body and correct reported issues before cutover.
 
 ## User flow
@@ -46,7 +46,7 @@ flowchart TD
     B -->|Resolved| C["readAccountKitVersions reads the peer declaration and checks the installed Account Kit manifest"]
     C -->|Version lookup throws| X["Report inability to run and exit 2"]
     C -->|Lookup completes| R["runDoctor"]
-    R --> D["Check table and required columns"]
+    R --> D["Open the read snapshot and check the table and required columns"]
     R -->|Check throws| X
     D -->|Missing table or column| F["checkAccountKitVersion compares installed and declared versions exactly"]
     D -->|Present| I["Inspect unique pair and restrictive parent foreign keys"]

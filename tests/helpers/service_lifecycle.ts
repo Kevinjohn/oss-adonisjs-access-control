@@ -1,6 +1,7 @@
 // Each invocation is a fresh ESM graph; failed modules cannot be re-evaluated in that graph.
 import { rejects, strictEqual } from 'node:assert/strict'
 import { IgnitorFactory } from '@adonisjs/core/factories'
+import AccessControlProvider from '../../providers/access_control_provider.ts'
 import { type AccessControl, defineAccessControl } from '../../index.ts'
 
 const mode = process.argv[2]
@@ -24,8 +25,16 @@ const ignitor = new IgnitorFactory()
 const app = ignitor.createApp('console')
 try {
   await app.init()
-  app.container.bindValue('access_control.manager', config as unknown as AccessControl)
-  if (mode === 'pre-boot') {
+  if (mode === 'missing-config') {
+    // Boot core only to exercise the service's own resolution of the same provider binding.
+    await app.boot()
+    new AccessControlProvider(app).register()
+    await rejects(load, {
+      name: 'InvalidArgumentsException',
+      message: 'access-control: config/access_control.ts must export the result of defineConfig()',
+    })
+  } else if (mode === 'pre-boot') {
+    app.container.bindValue('access_control.manager', config as unknown as AccessControl)
     const service = await load()
     await app.boot()
     strictEqual(service.default, config)

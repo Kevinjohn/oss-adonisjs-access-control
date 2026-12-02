@@ -45,10 +45,10 @@ Use the constructor matching the cause, for example `new errors.E_ACCESS_CONTROL
 An exception can carry a more specific detail and an underlying cause. For example,
 `new errors.E_ACCESS_CONTROL_INVALID_INPUT('Invalid membership cursor', { cause })`.
 
-Configuration errors and calls that omit a required transaction raise
-`InvalidArgumentsException` from `@adonisjs/core/exceptions`. Reading the membership service
-before attaching a database or importing it before the application exists raises
-`RuntimeException`. AdonisJS handles those developer errors.
+Configuration errors, a missing config and calls that omit a required transaction raise
+`InvalidArgumentsException` from `@adonisjs/core/exceptions`. Attaching a second database,
+reading the membership service before attachment or importing it before the application exists
+raises `RuntimeException`. AdonisJS handles those developer errors.
 
 ## Refusals and faults
 

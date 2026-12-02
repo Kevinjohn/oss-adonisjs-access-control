@@ -480,8 +480,8 @@ export default class extends BaseSchema {
         .references('id').inTable('{{ usersTable }}').onDelete('RESTRICT')
       table.string('role', 32).notNullable()
       table.string('status', 16).notNullable().defaultTo('active')
-      table.timestamp('created_at', { useTz: true }).notNullable()
-      table.timestamp('updated_at', { useTz: true }).notNullable()
+      table.timestamp('created_at', { useTz: true, precision: 3 }).notNullable()
+      table.timestamp('updated_at', { useTz: true, precision: 3 }).notNullable()
       table.unique(['scope_id', 'user_id'], { indexName: '{{ membershipsTable }}_scope_user_unique' })
       table.index(['user_id'], '{{ membershipsTable }}_user_index')
       table.index(['scope_id', 'created_at', 'id'], '{{ membershipsTable }}_scope_page_index')
@@ -663,7 +663,8 @@ non-manager cannot probe membership by 404 versus 403) → remaining rule rows �
 
 - `listForScope`: `limit` default 25, max 100; ordered by `created_at asc, id asc`; cursor is
   base64url JSON `[createdAt, id]` like the kit's invitation cursor **[repo]**
-  `src/invitation_cursor.ts:11`. Timestamps go through the kit's `sqlTimestamp`/`readTimestamp`.
+  `src/invitation_cursor.ts:11`. Millisecond timestamps go through the kit's
+  `sqlTimestamp`/`readTimestamp`. An unreadable cursor timestamp returns `INVALID_INPUT`.
   In a single transaction it locks the actor's user row and the scope row, in that order, then
   checks the actor's membership and reads the page. A missing scope returns `FORBIDDEN`.
 - `leave` does not require the leaving member to be active; a suspended member may leave. Route `leave`
@@ -781,7 +782,8 @@ export function scopeMiddleware(
 - Runs after Account Kit's `ManagedAccountMiddleware` or Account Admission's admission middleware.
   Both use the configured guard and check the credential revision. The admission middleware also
   checks admission. Register `scope` as named middleware and apply it per route or route group.
-- Reads `ctx.auth.user`, which the authentication guard sets. No user → `FORBIDDEN`.
+- Clears any previous `ctx.membership` at entry. Reads `ctx.auth.user`, which the authentication
+  guard sets. No user → `FORBIDDEN`.
 - Normalises the scope key (5.1); malformed → `FORBIDDEN` (do not reveal existence).
 - Loads the membership without locking. Missing or `suspended` → `FORBIDDEN`.
 - Sets `ctx.membership: Membership` (module augmentation on `HttpContext` declares
@@ -1058,7 +1060,8 @@ fixtures. Section 17 (change over time) was added after this review and has not 
   keeps the published file name clear of an app's own `create_memberships` migration); later ones
   `access_control_<YYYYMMDD>_<change>` (e.g. `access_control_20270115_add_membership_note`).
 - `stubs/make/migration/released.json` records `{ name, bodySha256 }` for every released stub.
-  `tests/migration_stubs.spec.ts` fails if a listed stub's body hash changes or a listed stub is deleted.
+  Configure checks the recorded SHA-256 against each stub body before writing files.
+  `tests/migration_stubs.spec.ts` also verifies the released manifest.
   Adding a stub to a release adds its entry in the release PR.
 - `configure` publishes every stub whose stable name is not already present (matched by file-name
   suffix in the selected migration directory) and never rewrites an existing file. Re-running `configure` after
@@ -1092,7 +1095,8 @@ Checks, each reported with a count and up to 20 sample ids (ids only, never name
    is given. A missing structural guarantee reports a count of 1 and no sample ids.
 
 Exit code `0` when clean, `1` when any check reports a finding, `2` when a check could not run. `--json`
-prints `{ checks: [{ name, ok, count, sampleIds }] }`. No writes, no locks.
+prints `{ checks: [{ name, ok, count, sampleIds }] }`. The doctor reads one transaction snapshot
+on SQLite, PostgreSQL and MySQL. It writes nothing and takes no explicit row locks.
 
 ### 17.3 Role and owner changes (guide: `docs/guide/changing-roles.md`)
 

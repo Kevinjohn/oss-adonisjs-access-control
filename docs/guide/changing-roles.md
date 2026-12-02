@@ -27,13 +27,14 @@ uses the stored spelling, just as a membership lookup does. `--json` prints `{ "
 | `account_kit_version`    | The installed Account Kit version does not satisfy the peer range this package expects. |
 
 Exit code 0 when every check is clean, 1 when a check finds rows, 2 when a check could not run
-(for example a malformed `--scope`). The command writes nothing and takes no locks.
+(for example a malformed `--scope`). The command writes nothing and takes no explicit row locks.
 Schema checks run first: a missing memberships table or required column is reported with exit 1
 even when `--scope` is malformed. With a complete schema, a malformed scope exits 2.
 
 Owner checks count all matching scopes and return at most twenty ordered samples per check.
-Each owner check obtains its count and samples in one database statement; reports as a whole
-are not a locked snapshot, so concurrent changes may affect different checks differently.
+On SQLite, PostgreSQL and MySQL the membership checks use a single transaction snapshot.
+Counts and sample IDs reflect the same membership data even when another connection commits
+a change during the report.
 
 ### Run it in CI
 

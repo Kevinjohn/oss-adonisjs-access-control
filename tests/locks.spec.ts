@@ -7,17 +7,17 @@ import { codeOf, membershipFixture, type MembershipFixture } from './helpers/fix
 
 const actor = (id: number | string) => ({ id })
 
-/** Replaces the runner with one that records every lockRow call. */
+/** Creates a service whose runner records every lockRow call. */
 function recordLocks(f: MembershipFixture) {
   const calls: Array<[string, number | string]> = []
-  f.config.attach(f.db, {
+  const memberships = f.membershipsWithRunner({
     ...f.runner,
     async lockRow(trx, table, id) {
       calls.push([table, id])
       return f.runner.lockRow(trx, table, id)
     },
   })
-  return calls
+  return { calls, memberships }
 }
 
 test.group('locks: order and scope existence (spec 4.2)', (group) => {
@@ -36,22 +36,22 @@ test.group('locks: order and scope existence (spec 4.2)', (group) => {
     assert.equal(nine, 9)
     assert.equal(ten, 10)
     await f.memberships.createFirstMember({ scopeId: s, userId: nine })
-    const calls = recordLocks(f)
-    await f.config.memberships.add({ actor: actor(nine), scopeId: s, userId: ten, role: 'viewer' })
+    const { calls, memberships } = recordLocks(f)
+    await memberships.add({ actor: actor(nine), scopeId: s, userId: ten, role: 'viewer' })
     assert.deepEqual(calls, [
       [f.names.users, 10],
       [f.names.users, 9],
       [f.names.scope, s],
     ])
     calls.length = 0
-    await f.config.memberships.remove({ actor: actor(nine), scopeId: s, userId: ten })
+    await memberships.remove({ actor: actor(nine), scopeId: s, userId: ten })
     assert.deepEqual(calls, [
       [f.names.users, 10],
       [f.names.users, 9],
       [f.names.scope, s],
     ])
     calls.length = 0
-    await f.config.memberships.leave({ scopeId: s, userId: nine }).catch(() => {})
+    await memberships.leave({ scopeId: s, userId: nine }).catch(() => {})
     assert.deepEqual(calls, [
       [f.names.users, 9],
       [f.names.scope, s],
@@ -68,8 +68,8 @@ test.group('locks: order and scope existence (spec 4.2)', (group) => {
     await f.memberships.createFirstMember({ scopeId: scopes[8], userId: t })
     await f.memberships.createFirstMember({ scopeId: scopes[1], userId: a })
     await f.memberships.add({ actor: actor(a), scopeId: scopes[1], userId: t, role: 'viewer' })
-    const calls = recordLocks(f)
-    await f.config.memberships.identityRoles({ actorId: t, targetId: a })
+    const { calls, memberships } = recordLocks(f)
+    await memberships.identityRoles({ actorId: t, targetId: a })
     assert.deepEqual(calls, [
       [f.names.users, a],
       [f.names.users, t],
@@ -79,7 +79,7 @@ test.group('locks: order and scope existence (spec 4.2)', (group) => {
     ])
     calls.length = 0
     await f.runner
-      .transaction(f.db, (trx) => f.config.memberships.prepareAccountDeletion({ userId: t, trx }))
+      .transaction(f.db, (trx) => memberships.prepareAccountDeletion({ userId: t, trx }))
       .catch(() => {})
     assert.deepEqual(calls, [
       [f.names.scope, 2],
@@ -106,10 +106,8 @@ test.group('locks: order and scope existence (spec 4.2)', (group) => {
       userId: users[0],
       role: 'viewer',
     })
-    const calls = recordLocks(f)
-    await f.runner.transaction(f.db, (trx) =>
-      f.config.memberships.removeAllForScope({ scopeId: s, trx })
-    )
+    const { calls, memberships } = recordLocks(f)
+    await f.runner.transaction(f.db, (trx) => memberships.removeAllForScope({ scopeId: s, trx }))
     assert.deepEqual(calls, [
       [f.names.users, 1],
       [f.names.users, 10],
@@ -189,13 +187,13 @@ test.group('locks: order and scope existence (spec 4.2)', (group) => {
     const admin = await f.createUser()
     await f.memberships.createFirstMember({ scopeId, userId: owner })
     await f.memberships.createFirstMember({ scopeId: otherScopeId, userId: owner })
-    const calls = recordLocks(f)
+    const { calls, memberships } = recordLocks(f)
     const expectedLocks = [
       [f.names.users, admin],
       [f.names.scope, scopeId],
     ]
     await f.runner.transaction(f.db, async (trx) => {
-      await f.config.memberships.add({
+      await memberships.add({
         actor: actor(owner),
         scopeId,
         userId: admin,
@@ -210,7 +208,7 @@ test.group('locks: order and scope existence (spec 4.2)', (group) => {
       const client = trx.getReadClient()
       client.on('query', capture)
       try {
-        const page = await f.config.memberships.listForScope({ actor: actor(admin), scopeId, trx })
+        const page = await memberships.listForScope({ actor: actor(admin), scopeId, trx })
         assert.deepEqual(calls, expectedLocks)
         assert.deepEqual(membershipReads, [2, 2])
         assert.sameMembers(
@@ -222,7 +220,7 @@ test.group('locks: order and scope existence (spec 4.2)', (group) => {
       }
     })
     calls.length = 0
-    const page = await f.config.memberships.listForScope({ actor: actor(admin), scopeId })
+    const page = await memberships.listForScope({ actor: actor(admin), scopeId })
     assert.deepEqual(calls, expectedLocks)
     assert.sameMembers(
       page.items.map(({ userId }) => userId),
@@ -402,13 +400,13 @@ test.group('keys: case-insensitive string keys (MySQL default collation)', () =>
         f.createUser(),
         f.createUser(),
       ])
-      const calls = recordLocks(f)
-      const first = await f.config.memberships.createFirstMember({
+      const { calls, memberships } = recordLocks(f)
+      const first = await memberships.createFirstMember({
         scopeId: upper(scope),
         userId: upper(owner),
       })
       assert.deepEqual([first.scopeId, first.userId], [scope, owner])
-      const added = await f.config.memberships.add({
+      const added = await memberships.add({
         actor: actor(upper(owner)),
         scopeId: upper(scope),
         userId: upper(other),
@@ -424,20 +422,20 @@ test.group('keys: case-insensitive string keys (MySQL default collation)', () =>
         ]
       )
       calls.length = 0
-      const found = await f.config.memberships.find(upper(scope), upper(other))
+      const found = await memberships.find(upper(scope), upper(other))
       assert.equal(found?.userId, other)
-      const listed = await f.config.memberships.listForUser(upper(other))
+      const listed = await memberships.listForUser(upper(other))
       assert.deepEqual(
         listed.map((m) => [m.scopeId, m.userId]),
         [[scope, other]]
       )
-      const exported = await f.config.memberships.exportFor({ userId: upper(other) })
+      const exported = await memberships.exportFor({ userId: upper(other) })
       assert.deepEqual(
         exported.memberships.map((m) => [m.scopeId, m.role]),
         [[scope, 'admin']]
       )
       assert.deepEqual(calls, [])
-      const page = await f.config.memberships.listForScope({
+      const page = await memberships.listForScope({
         actor: actor(upper(owner)),
         scopeId: upper(scope),
       })
@@ -454,7 +452,7 @@ test.group('keys: case-insensitive string keys (MySQL default collation)', () =>
       ])
       calls.length = 0
       await f.runner.transaction(f.db, async (trx) => {
-        const member = await f.config.memberships.authorize({
+        const member = await memberships.authorize({
           scopeId: upper(scope),
           userId: upper(other),
           permission: 'members:list',
@@ -473,7 +471,7 @@ test.group('keys: case-insensitive string keys (MySQL default collation)', () =>
       // The actor targeting an alias of their own key is self-management, not a role change.
       assert.equal(
         await codeOf(
-          f.config.memberships.changeRole({
+          memberships.changeRole({
             actor: actor(owner),
             scopeId: scope,
             userId: upper(owner),
@@ -484,7 +482,7 @@ test.group('keys: case-insensitive string keys (MySQL default collation)', () =>
       )
       // Locks follow the stored spellings, whatever the caller wrote.
       calls.length = 0
-      await f.config.memberships.add({
+      await memberships.add({
         actor: actor(upper(other)),
         scopeId: upper(scope),
         userId: upper(third),

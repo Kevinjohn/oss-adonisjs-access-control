@@ -94,6 +94,8 @@ export async function membershipFixture(options: FixtureOptions = {}) {
     memberships: config.memberships,
     changes,
     runner,
+    membershipsWithRunner: (override: KitRunner) =>
+      defineAccessControl(config.config).attach(database.db, override).memberships,
     createUser: (name?: string): Promise<UserKey> => createRow(names.users, userKeyType, name),
     createScope: (): Promise<ScopeKey> => createRow(names.scope, scopeKeyType),
     /** Every membership row of a scope, raw, by id. */

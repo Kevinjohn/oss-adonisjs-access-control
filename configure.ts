@@ -1,4 +1,4 @@
-import { lstat, readFile, stat } from 'node:fs/promises'
+import { lstat, stat } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
 import { join, relative, sep } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -6,21 +6,13 @@ import { sourceFiles } from '@adonisjs/lucid/utils'
 import type Configure from '@adonisjs/core/commands/configure'
 import { stubsRoot } from './stubs/main.ts'
 import { buildMembershipMigrationSchema } from './src/migration_schema.ts'
-import { planMigrations } from './src/migration_order.ts'
+import { planMigrations, readReleasedMigrationNames } from './src/migration_order.ts'
 import type { KeyType } from './src/types.ts'
 
 const packageName = '@kevinjohn/adonisjs-access-control'
 
 function isMissing(error: unknown): boolean {
   return (error as NodeJS.ErrnoException).code === 'ENOENT'
-}
-
-/** The released migration stubs, in publishing order, from `make/migration/released.json`. */
-export async function readReleasedMigrationNames(root: string): Promise<string[]> {
-  const released = JSON.parse(
-    await readFile(join(root, 'make', 'migration', 'released.json'), 'utf8')
-  ) as Array<{ name: string }>
-  return released.map((entry) => entry.name)
 }
 
 /** The flag's value, `fallback` when absent, or `undefined` after reporting a value-less flag. */
@@ -211,7 +203,7 @@ export async function configureWith(
  * application's config directory, publishes the released migrations not yet present, registers
  * the provider, the commands and the named `scope` middleware, and prints the Bouncer and Account
  * Kit changes. Existing files are skipped, never rewritten. Sets exit code 1 and writes nothing
- * when a flag is invalid or the migration order cannot be kept.
+ * when a flag is invalid, a released stub fails verification or the migration order cannot be kept.
  */
 export async function configure(command: Configure): Promise<void> {
   await configureWith(command, stubsRoot)
