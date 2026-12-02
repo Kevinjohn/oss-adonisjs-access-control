@@ -38,4 +38,4 @@ flowchart TD
     C -->|No| E["Raise forbidden"]
 ```
 
-**Code references:** [authorize](../src/memberships.ts#L421), [permission threshold](../src/rules.ts#L25).
+**Code references:** [authorize](../src/memberships.ts), [permission threshold](../src/rules.ts).

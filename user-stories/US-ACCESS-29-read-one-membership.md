@@ -28,7 +28,9 @@ flowchart TD
 
 ```mermaid
 flowchart TD
-    A["findActive or find"] --> G["find delegates to getMembership"]
+    A["findActive"] --> F["find"]
+    F --> G["find delegates to getMembership"]
+    A1["Direct find call"] --> F
     G --> B["getMembership normalizes and resolves keys, then reads without locks"]
     B0["Direct getMembership call"] --> B
     B --> X["Invalid key or stored data: error propagates"]
@@ -39,4 +41,4 @@ flowchart TD
     C -->|Yes| E["Return typed active membership or raise unknown role"]
 ```
 
-**Code references:** [getMembership, find and findActive](../src/memberships.ts#L325), [stored key resolution](../src/stored_keys.ts).
+**Code references:** [getMembership, find and findActive](../src/memberships.ts), [stored key resolution](../src/stored_keys.ts).

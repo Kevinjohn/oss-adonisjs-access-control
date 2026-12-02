@@ -19,7 +19,7 @@ As an active scope manager, I want to remove a member from a scope so that a rem
 | `trx`     | Optional transaction | Omitted: the runner opens and commits one. Supplied: the caller owns commit and rollback.                   |
 
 - Removing self is refused; use `leave` for that action.
-- Owner and higher-ranked targets are protected. A target who is not a member is refused with `NOT_A_MEMBER`, and a scope row that does not exist with `E_ACCESS_CONTROL_SCOPE_NOT_FOUND` (404).
+- An active owner with `members:manage` may remove a historical-role target; other actors cannot. Owner and higher-ranked targets are protected. A target who is not a member is refused with `NOT_A_MEMBER`, and a scope row that does not exist with `E_ACCESS_CONTROL_SCOPE_NOT_FOUND` (404).
 - Successful removal deletes the membership and emits `membership.removed` with reason `removed`; scope/application records are not deleted.
 
 ## User flow
@@ -39,7 +39,7 @@ Scope: package behaviour; the runner commits when `input.trx` is omitted; suppli
 flowchart TD
     A["MembershipService.remove"] --> B["transaction; lock users then scope row (missing scope: SCOPE_NOT_FOUND)"]
     B --> C["require known active manager with members:manage; load target (not a member: NOT_A_MEMBER)"]
-    C --> D["decideManagement checks self, owner and rank"]
+    C --> D["Historical target requires active owner; otherwise decideManagement checks self, owner and rank"]
     D --> E{"Allowed?"}
     E -->|No| F["throw rule error"]
     E -->|Yes| G["delete membership; emit removed event; runner commits only if trx omitted"]

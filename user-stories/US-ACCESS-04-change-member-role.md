@@ -3,7 +3,7 @@
 As an active scope manager, I want to change a member role so that a member’s responsibilities match the actor’s authority.
 
 **Status:** Current
-**Access:** Actor must pass `members:manage`; target cannot be self or owner, and assigned role must be known, non-owner and no higher than actor.
+**Access:** Actor must pass `members:manage`; a changed role cannot target self or owner, and assigned role must be known, non-owner and no higher than actor.
 **Entry:** Host member route calls `memberships.changeRole({ actor, scopeId, userId, role, trx? })`.
 **Documentation:** [memberships.md](../docs/guide/memberships.md)
 **Source:** [src/memberships.ts](../src/memberships.ts)
@@ -19,7 +19,7 @@ As an active scope manager, I want to change a member role so that a member’s 
 | `role`    | API input            | Required; the next role. Must be known, non-owner and no higher than the actor.                                      |
 | `trx`     | Optional transaction | Omitted: the runner opens and commits one. Supplied: the caller owns commit and rollback.                            |
 
-- Role change is refused for unknown roles, self, owner target, higher-ranked target or rank above actor; a target who is not a member is refused with `NOT_A_MEMBER`, and a scope row that does not exist with `E_ACCESS_CONTROL_SCOPE_NOT_FOUND` (404).
+- A self request for the current role returns the actor without writing; a different self role is refused. An active owner with `members:manage` can migrate a historical target role to a configured non-owner role. Other actors cannot manage historical roles. Owner targets, higher-ranked targets and invalid assignments are refused; a target who is not a member is refused with `NOT_A_MEMBER`, and a scope row that does not exist with `E_ACCESS_CONTROL_SCOPE_NOT_FOUND` (404).
 - No-op role change does not write or emit an event.
 - Successful change writes new role and emits `membership.role_changed` transactionally.
 
@@ -38,13 +38,17 @@ Scope: package behaviour; the runner commits when `input.trx` is omitted; suppli
 
 ```mermaid
 flowchart TD
-    A["MembershipService.changeRole"] --> B["normalize keys; reuse or open trx; resolve stored keys; lock users then scope; require known active manager; load target"]
-    B --> X["Missing scope: SCOPE_NOT_FOUND; unknown actor role: UNKNOWN_ROLE; no active manager: FORBIDDEN; missing target: NOT_A_MEMBER"]
-    B --> C["decideAssignment checks management and next role"]
+    A["MembershipService.changeRole"] --> B["normalize keys; reuse or open trx; resolve stored keys; lock users then scope; require known active manager"]
+    B --> X["Missing scope: SCOPE_NOT_FOUND; unknown actor role: UNKNOWN_ROLE; no active manager: FORBIDDEN"]
+    B --> S{"Self request?"}
+    S -->|Same role| G["return without write/event"]
+    S -->|Different role| E["throw rule error"]
+    S -->|Other member| C["load target; historical target requires active owner; decideAssignment checks target and next role"]
+    C -->|Missing target| X2["throw NOT_A_MEMBER"]
     C --> D{"Allowed?"}
-    D -->|No| E["throw rule error"]
+    D -->|No| E
     D -->|Yes| F{"Role changed?"}
-    F -->|No| G["return without write/event"]
+    F -->|No| G
     F -->|Yes| H["update role; emit membership.role_changed; runner commits only if trx omitted"]
 ```
 

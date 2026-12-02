@@ -11,8 +11,8 @@ As a client application using team-aware controls, I want to send effective memb
 
 ## Acceptance criteria
 
-- Active membership returns the scope ID as a string, the stored role, permissions and assignable roles. An unknown active role is retained with both lists empty.
-- The standalone helper returns `null` for missing or suspended membership. A scoped HTTP route
+- Active membership returns the scope ID as a string, the stored role, permissions and assignable roles. An active role outside the configured tuple returns null.
+- The standalone helper returns `null` for missing, suspended or unknown-role membership. A scoped HTTP route
   refuses that request with 403 before its controller reaches the helper. It also refuses an unknown role.
 - Server still checks each route with scope middleware/Bouncer and application record policy.
 
@@ -24,7 +24,7 @@ flowchart TD
     B -->|Scoped route| C{"Active membership with configured role?"}
     C -->|No| D["Scope middleware refuses with 403"]
     C -->|Yes| E["Host sends membership summary"]
-    B -->|Standalone| G{"Membership present and active?"}
+    B -->|Standalone| G{"Membership active with configured role?"}
     G -->|No| H["Helper returns null"]
     G -->|Yes| E
     E --> F["Each server request is authorized again"]
@@ -39,8 +39,8 @@ flowchart TD
     R["Scoped request runs ScopeMiddleware.handle"] -->|Refused| X["Return forbidden for missing or ineligible membership"]
     R -->|Allowed| A["AccessControl.buildClientMembership"]
     S["Standalone host supplies a membership or null"] --> A
-    A --> B["buildClientMembershipSummary checks active membership"]
-    B --> C{"Present and active?"}
+    A --> B["buildClientMembershipSummary classifies membership and configured role"]
+    B --> C{"Active with configured role?"}
     C -->|No| D["return null"]
     C -->|Yes| E["return string scopeId, stored role, permissionsFor(role) and assignableRoles(role)"]
 ```

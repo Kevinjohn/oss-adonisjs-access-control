@@ -1,8 +1,6 @@
 # User story catalogue
 
-Release baseline: Access Control v0.6.0 (`8236eaa`) with Account Kit v0.12.0 (`3f6802b`). The catalogue covers 31 existing actions across configuration, membership and role APIs, provider services, middleware, diagnostics, client membership summaries and Account Kit integration.
-
-Invitation authorization and scope member listing were refreshed against Access Control main at `1308d734` (PR #207).
+Source baseline: Access Control `dd2135aa3fe3e42f7a4138fdc6c828d3e41b1f8c` (v0.8.1), with Account Kit v0.14.0 as declared by the package. The catalogue covers 31 existing actions across configuration, membership and role APIs, provider services, middleware, diagnostics, client membership summaries and Account Kit integration.
 
 ## Index
 
