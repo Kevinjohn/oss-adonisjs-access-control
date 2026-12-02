@@ -14,7 +14,7 @@ As an active member authorized to manage invitations, I want to revoke a pending
 - `invitationId` is a positive safe integer. Account Kit can revoke any retained invitation row the actor is permitted to manage, including an expired row.
 - Callback checks the invitation’s own canonical scope and role before allowing revoke.
 - Unknown role, owner role, role above actor, missing membership/permission or failed admission denies revoke.
-- With `admission: 'required'`, a missing Account Admission provider refuses the request. The default `'optional'` (also `true`) checks admission when the provider is registered. `false` skips admission. When checked, admission must return true. See [admission modes](../docs/guide/account-kit.md#admission).
+- With `admission: 'required'`, a missing Account Admission provider refuses the request. The default `'optional'` checks admission when the provider is registered. `false` skips admission. When checked, admission must return true. See [admission modes](../docs/guide/account-kit.md#admission).
 - Access Control authorizes only; Account Kit deletes the invitation, then runs its lifecycle follow-up after committing. A follow-up failure leaves the invitation deleted.
 
 ## User flow
@@ -42,4 +42,4 @@ flowchart TD
     G -->|Follow-up fails| H["Error propagates; deletion remains committed"]
 ```
 
-**Code references:** [admission options](../src/account_kit_types.ts), [manageInvitation callback](../src/account_kit_callbacks.ts), [invitation rules](../docs/guide/account-kit.md), [Account Kit revoke](https://github.com/Kevinjohn/oss-adonisjs-account-kit/blob/3f6802b2079ab50b80502110c4475063e5e3d806/src/invitation_management.ts).
+**Code references:** [admission options](../src/account_kit_types.ts), [manageInvitation callback](../src/account_kit_callbacks.ts), [invitation rules](../docs/guide/account-kit.md), [Account Kit revoke](https://github.com/Kevinjohn/oss-adonisjs-account-kit/blob/17f59f1d81854a090a8f076fee708f7ab421c106/src/invitation_management.ts).

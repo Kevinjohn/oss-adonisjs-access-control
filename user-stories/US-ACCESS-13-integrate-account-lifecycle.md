@@ -36,4 +36,4 @@ flowchart TD
     B --> X["Invalid stored status or timestamps: INVALID_CONFIG"]
 ```
 
-**Code references:** [callbacks](../src/account_kit_callbacks.ts), [lifecycle methods](../src/memberships.ts), [Account Kit export](https://github.com/Kevinjohn/oss-adonisjs-account-kit/blob/3f6802b2079ab50b80502110c4475063e5e3d806/src/account_export.ts).
+**Code references:** [callbacks](../src/account_kit_callbacks.ts), [lifecycle methods](../src/memberships.ts), [Account Kit export](https://github.com/Kevinjohn/oss-adonisjs-account-kit/blob/17f59f1d81854a090a8f076fee708f7ab421c106/src/account_export.ts).

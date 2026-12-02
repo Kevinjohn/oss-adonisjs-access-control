@@ -11,7 +11,7 @@ As an application lifecycle integration, I want to grant a membership after appl
 
 ## Acceptance criteria
 
-- `grant` creates a non-owner membership only after the application has independently authorized it; it requires the Kit runner transaction and refuses a missing user, missing scope or duplicate membership.
+- `grant` creates a non-owner membership only after the application has independently authorized it; it requires the Kit runner transaction and refuses a missing user, missing scope, duplicate membership, or an empty scope when owner rules are enabled.
 - The method has no actor authorization of its own. Host keeps it behind its admission/eligibility policy and passes the existing Kit transaction.
 
 ## User flow
@@ -19,7 +19,7 @@ As an application lifecycle integration, I want to grant a membership after appl
 ```mermaid
 flowchart TD
     A["Application approves a user under its own eligibility policy"] --> B["Call grant in existing transaction"]
-    B --> C{"Known user, scope and non-owner role; no duplicate?"}
+    B --> C{"Known user, scope and non-owner role; no duplicate and owner-enabled scope is not empty?"}
     C -->|No| D["Transaction receives domain error"]
     C -->|Yes| E["Membership is created transactionally"]
 ```
@@ -31,7 +31,7 @@ Scope: trusted membership creation; application eligibility and transaction comm
 ```mermaid
 flowchart TD
     A["MembershipService.grant(input)"] --> B["require caller trx; validate known non-owner role; normalize and lock user/scope"]
-    B --> C["check user exists and not already member"]
+    B --> C["check user exists, not already member, and owner-enabled scope is not empty"]
     C --> D{"All checks pass?"}
     D -->|No| E["throw domain error"]
     D -->|Yes| F["insert active membership and emit granted event"]

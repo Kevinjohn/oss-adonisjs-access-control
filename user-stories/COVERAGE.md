@@ -14,7 +14,7 @@ All 31 actions were already documented before this refresh. Availability reflect
 | [US-ACCESS-08](US-ACCESS-08-transfer-ownership.md)               | Transfer scope ownership                          | Active owner and eligible target                                 | Current  | Existing  |
 | [US-ACCESS-09](US-ACCESS-09-invite-member.md)                    | Invite a person to a scope                        | Active invitation manager under the configured admission policy  | Current  | Existing  |
 | [US-ACCESS-10](US-ACCESS-10-accept-invitation.md)                | Accept a scoped invitation                        | Valid invitation and canonical scope                             | Current  | Existing  |
-| [US-ACCESS-11](US-ACCESS-11-administer-account-identity.md)      | Apply cross-scope identity administration rules   | Management authority in every target scope                       | Current  | Existing  |
+| [US-ACCESS-11](US-ACCESS-11-administer-account-identity.md)      | Apply cross-scope identity administration rules   | Self, or management authority in every nonempty target scope     | Current  | Existing  |
 | [US-ACCESS-12](US-ACCESS-12-share-client-permissions.md)         | Send effective membership permissions to a client | Host-provided membership; scoped route requires an active member | Current  | Existing  |
 | [US-ACCESS-13](US-ACCESS-13-integrate-account-lifecycle.md)      | Export membership data with account records       | Account Kit export callback                                      | Current  | Existing  |
 | [US-ACCESS-14](US-ACCESS-14-configure-access-control.md)         | Configure Access Control                          | Application operator                                             | Operator | Existing  |

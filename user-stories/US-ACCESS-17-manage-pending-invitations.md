@@ -11,7 +11,7 @@ As an active member allowed to manage invitations, I want to list pending invita
 
 ## Acceptance criteria
 
-- With `admission: 'required'`, a missing Account Admission provider refuses the request. The default `'optional'` (also `true`) checks admission when the provider is registered. `false` skips admission. When checked, admission must return true. See [admission modes](../docs/guide/account-kit.md#admission).
+- With `admission: 'required'`, a missing Account Admission provider refuses the request. The default `'optional'` checks admission when the provider is registered. `false` skips admission. When checked, admission must return true. See [admission modes](../docs/guide/account-kit.md#admission).
 - A scope is required for authorization: a list call without `scope` reaches the callback with an empty context and is refused.
 - Account Kit returns unexpired invitations for the authorized scope, ordered by creation time and ID. `limit` defaults to 25 and accepts integers from 1 to 100. An optional `cursor` resumes the page. The result contains `items` and `nextCursor` (null at the end). The host owns page rendering.
 
@@ -38,4 +38,4 @@ flowchart TD
     E -->|Yes| G["Kit queries unexpired scoped rows and returns items and nextCursor"]
 ```
 
-**Code references:** [admission options](../src/account_kit_types.ts), [callbacks](../src/account_kit_callbacks.ts), [membership rules](../docs/guide/rules.md), [Account Kit invitation listing](https://github.com/Kevinjohn/oss-adonisjs-account-kit/blob/3f6802b2079ab50b80502110c4475063e5e3d806/src/invitation_management.ts).
+**Code references:** [admission options](../src/account_kit_types.ts), [callbacks](../src/account_kit_callbacks.ts), [membership rules](../docs/guide/rules.md), [Account Kit invitation listing](https://github.com/Kevinjohn/oss-adonisjs-account-kit/blob/17f59f1d81854a090a8f076fee708f7ab421c106/src/invitation_management.ts).
