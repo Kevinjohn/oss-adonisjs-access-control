@@ -1,6 +1,6 @@
 # User story catalogue
 
-Source baseline: Access Control `dd2135aa3fe3e42f7a4138fdc6c828d3e41b1f8c` (v0.8.1), with Account Kit v0.14.0 declared at that baseline. The current package requires Account Kit v0.15.0. The catalogue covers 31 existing actions across configuration, membership and role APIs, provider services, middleware, diagnostics, client membership summaries and Account Kit integration.
+Source baseline: Access Control `dd2135aa3fe3e42f7a4138fdc6c828d3e41b1f8c` (v0.8.1), with Account Kit v0.14.0 declared at that baseline. The current package requires Account Kit v0.16.0. The catalogue covers 31 existing actions across configuration, membership and role APIs, provider services, middleware, diagnostics, client membership summaries and Account Kit integration.
 
 ## Index
 
