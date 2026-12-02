@@ -24,6 +24,7 @@ import * as errors from './errors.ts'
 import { requireValidKey } from './keys.ts'
 import { readStoredParentId, resolveStoredParentId } from './stored_keys.ts'
 import { lockScope, lockScopes, lockUsers, sortUniqueKeys, haveSameKeys } from './locks.ts'
+import type { ScopeAccess } from './locks.ts'
 import { decodeCursor, encodeCursor } from './pagination.ts'
 import { classifyMembership, holdsOwnership, isMembershipStatus } from './membership_state.ts'
 import { decideHistoricalRoleManagement } from './rules.ts'
@@ -253,9 +254,9 @@ export class MembershipService<Role extends string = string> {
   }
 
   /** Locks the actor and target user rows in ascending order, then the scope row. */
-  async #lock(trx: Trx, scopeId: ScopeKey, userIds: UserKey[]): Promise<void> {
+  async #lock(trx: Trx, scopeId: ScopeKey, userIds: UserKey[], access: ScopeAccess): Promise<void> {
     await lockUsers(this.#runner, trx, { usersTable: this.#usersTable, userIds })
-    await lockScope(this.#runner, trx, { scopeTable: this.#scopeTable, scopeId })
+    await lockScope(this.#runner, trx, { scopeTable: this.#scopeTable, scopeId, access })
   }
 
   /** Serialized invitations must use exactly the spelling stored in a string scope parent. */
@@ -484,14 +485,7 @@ export class MembershipService<Role extends string = string> {
         scopeId,
         userIds: [actorId],
       } = await this.#resolveStoredKeys(trx, normalizedScope, [normalizedActor])
-      try {
-        await this.#lock(trx, scopeId, [actorId])
-      } catch (error) {
-        // Keep the scope's existence private from an actor who cannot list its members.
-        if (error instanceof E_ACCESS_CONTROL_SCOPE_NOT_FOUND)
-          throw new E_ACCESS_CONTROL_FORBIDDEN()
-        throw error
-      }
+      await this.#lock(trx, scopeId, [actorId], 'actor')
       const actor = await this.#read(trx, scopeId, actorId)
       if (!actor || actor.status !== 'active' || !this.#access.can(actor.role, 'members:list'))
         throw new E_ACCESS_CONTROL_FORBIDDEN()
@@ -535,15 +529,16 @@ export class MembershipService<Role extends string = string> {
    * ```
    */
   async add(input: AddMembershipInput): Promise<Membership> {
-    let scopeId = this.#requireScopeKey(input.scopeId)
-    let userId = this.#requireUserKey(input.userId)
-    let actorId = this.#requireUserKey(input.actor.id, 'actor.id')
+    const normalizedScope = this.#requireScopeKey(input.scopeId)
+    const normalizedUser = this.#requireUserKey(input.userId)
+    const normalizedActor = this.#requireUserKey(input.actor.id, 'actor.id')
     const role = input.role
     return this.#run(input.trx, async (trx) => {
-      const stored = await this.#resolveStoredKeys(trx, scopeId, [actorId, userId])
-      ;[actorId, userId] = stored.userIds
-      scopeId = stored.scopeId
-      await this.#lock(trx, scopeId, [actorId, userId])
+      const {
+        scopeId,
+        userIds: [actorId, userId],
+      } = await this.#resolveStoredKeys(trx, normalizedScope, [normalizedActor, normalizedUser])
+      await this.#lock(trx, scopeId, [actorId, userId], 'actor')
       const actor = await this.#requireManager(trx, scopeId, actorId)
       if (actorId === userId) throw new E_ACCESS_CONTROL_ALREADY_MEMBER()
       // The role rows depend on the actor and the input alone, so they come before the user lookup.
@@ -581,15 +576,16 @@ export class MembershipService<Role extends string = string> {
    * ```
    */
   async changeRole(input: ChangeRoleInput): Promise<Membership> {
-    let scopeId = this.#requireScopeKey(input.scopeId)
-    let userId = this.#requireUserKey(input.userId)
-    let actorId = this.#requireUserKey(input.actor.id, 'actor.id')
+    const normalizedScope = this.#requireScopeKey(input.scopeId)
+    const normalizedUser = this.#requireUserKey(input.userId)
+    const normalizedActor = this.#requireUserKey(input.actor.id, 'actor.id')
     const role = input.role
     return this.#run(input.trx, async (trx) => {
-      const stored = await this.#resolveStoredKeys(trx, scopeId, [actorId, userId])
-      ;[actorId, userId] = stored.userIds
-      scopeId = stored.scopeId
-      await this.#lock(trx, scopeId, [actorId, userId])
+      const {
+        scopeId,
+        userIds: [actorId, userId],
+      } = await this.#resolveStoredKeys(trx, normalizedScope, [normalizedActor, normalizedUser])
+      await this.#lock(trx, scopeId, [actorId, userId], 'actor')
       const actor = await this.#requireManager(trx, scopeId, actorId)
       if (actorId === userId) {
         if (actor.role === role) return actor
@@ -638,17 +634,18 @@ export class MembershipService<Role extends string = string> {
    * ```
    */
   async setStatus(input: SetStatusInput): Promise<Membership> {
-    let scopeId = this.#requireScopeKey(input.scopeId)
-    let userId = this.#requireUserKey(input.userId)
-    let actorId = this.#requireUserKey(input.actor.id, 'actor.id')
+    const normalizedScope = this.#requireScopeKey(input.scopeId)
+    const normalizedUser = this.#requireUserKey(input.userId)
+    const normalizedActor = this.#requireUserKey(input.actor.id, 'actor.id')
     const status = input.status
     if (!isMembershipStatus(status))
       throw new E_ACCESS_CONTROL_INVALID_INPUT('access-control: status must be active or suspended')
     return this.#run(input.trx, async (trx) => {
-      const stored = await this.#resolveStoredKeys(trx, scopeId, [actorId, userId])
-      ;[actorId, userId] = stored.userIds
-      scopeId = stored.scopeId
-      await this.#lock(trx, scopeId, [actorId, userId])
+      const {
+        scopeId,
+        userIds: [actorId, userId],
+      } = await this.#resolveStoredKeys(trx, normalizedScope, [normalizedActor, normalizedUser])
+      await this.#lock(trx, scopeId, [actorId, userId], 'actor')
       const actor = await this.#requireManager(trx, scopeId, actorId)
       if (actorId === userId) {
         if (actor.status === status) return actor
@@ -693,14 +690,15 @@ export class MembershipService<Role extends string = string> {
    * ```
    */
   async remove(input: RemoveMembershipInput): Promise<void> {
-    let scopeId = this.#requireScopeKey(input.scopeId)
-    let userId = this.#requireUserKey(input.userId)
-    let actorId = this.#requireUserKey(input.actor.id, 'actor.id')
+    const normalizedScope = this.#requireScopeKey(input.scopeId)
+    const normalizedUser = this.#requireUserKey(input.userId)
+    const normalizedActor = this.#requireUserKey(input.actor.id, 'actor.id')
     await this.#run(input.trx, async (trx) => {
-      const stored = await this.#resolveStoredKeys(trx, scopeId, [actorId, userId])
-      ;[actorId, userId] = stored.userIds
-      scopeId = stored.scopeId
-      await this.#lock(trx, scopeId, [actorId, userId])
+      const {
+        scopeId,
+        userIds: [actorId, userId],
+      } = await this.#resolveStoredKeys(trx, normalizedScope, [normalizedActor, normalizedUser])
+      await this.#lock(trx, scopeId, [actorId, userId], 'actor')
       const actor = await this.#requireManager(trx, scopeId, actorId)
       const target = await this.#requireTarget(trx, scopeId, userId)
       allow(
@@ -736,20 +734,14 @@ export class MembershipService<Role extends string = string> {
    * ```
    */
   async leave(input: LeaveInput): Promise<void> {
-    let scopeId = this.#requireScopeKey(input.scopeId)
-    let userId = this.#requireUserKey(input.userId)
+    const normalizedScope = this.#requireScopeKey(input.scopeId)
+    const normalizedUser = this.#requireUserKey(input.userId)
     await this.#run(input.trx, async (trx) => {
-      const stored = await this.#resolveStoredKeys(trx, scopeId, [userId])
-      ;[userId] = stored.userIds
-      scopeId = stored.scopeId
-      try {
-        await this.#lock(trx, scopeId, [userId])
-      } catch (caught) {
-        // Any signed-in user may call leave, so a missing scope reads like a missing membership.
-        if (caught instanceof E_ACCESS_CONTROL_SCOPE_NOT_FOUND)
-          throw new E_ACCESS_CONTROL_NOT_A_MEMBER()
-        throw caught
-      }
+      const {
+        scopeId,
+        userIds: [userId],
+      } = await this.#resolveStoredKeys(trx, normalizedScope, [normalizedUser])
+      await this.#lock(trx, scopeId, [userId], 'leave')
       const membership = await this.#requireTarget(trx, scopeId, userId)
       if (holdsOwnership(this.#access.ownerRole, membership))
         throw new E_ACCESS_CONTROL_OWNER_PROTECTED()
@@ -773,16 +765,17 @@ export class MembershipService<Role extends string = string> {
   async transferOwnership(input: TransferOwnershipInput): Promise<void> {
     const ownerRole = this.#access.ownerRole
     if (ownerRole === undefined) throw new E_ACCESS_CONTROL_OWNER_DISABLED()
-    let scopeId = this.#requireScopeKey(input.scopeId)
-    let toUserId = this.#requireUserKey(input.toUserId, 'toUserId')
-    let actorId = this.#requireUserKey(input.actor.id, 'actor.id')
+    const normalizedScope = this.#requireScopeKey(input.scopeId)
+    const normalizedToUser = this.#requireUserKey(input.toUserId, 'toUserId')
+    const normalizedActor = this.#requireUserKey(input.actor.id, 'actor.id')
     const roles = this.#access.roles
     const demotedTo = roles[roles.length - 2]
     await this.#run(input.trx, async (trx) => {
-      const stored = await this.#resolveStoredKeys(trx, scopeId, [actorId, toUserId])
-      ;[actorId, toUserId] = stored.userIds
-      scopeId = stored.scopeId
-      await this.#lock(trx, scopeId, [actorId, toUserId])
+      const {
+        scopeId,
+        userIds: [actorId, toUserId],
+      } = await this.#resolveStoredKeys(trx, normalizedScope, [normalizedActor, normalizedToUser])
+      await this.#lock(trx, scopeId, [actorId, toUserId], 'actor')
       const actor = await this.#read(trx, scopeId, actorId)
       if (!actor || actor.status !== 'active' || actor.role !== ownerRole)
         throw new E_ACCESS_CONTROL_FORBIDDEN()
@@ -818,8 +811,8 @@ export class MembershipService<Role extends string = string> {
    * ```
    */
   async createFirstMember(input: CreateFirstMemberInput): Promise<Membership> {
-    let scopeId = this.#requireScopeKey(input.scopeId)
-    let userId = this.#requireUserKey(input.userId)
+    const normalizedScope = this.#requireScopeKey(input.scopeId)
+    const normalizedUser = this.#requireUserKey(input.userId)
     const ownerRole = this.#access.ownerRole
     let role: string
     if (ownerRole !== undefined) {
@@ -836,10 +829,11 @@ export class MembershipService<Role extends string = string> {
       role = input.role
     }
     return this.#run(input.trx, async (trx) => {
-      const stored = await this.#resolveStoredKeys(trx, scopeId, [userId])
-      ;[userId] = stored.userIds
-      scopeId = stored.scopeId
-      await this.#lock(trx, scopeId, [userId])
+      const {
+        scopeId,
+        userIds: [userId],
+      } = await this.#resolveStoredKeys(trx, normalizedScope, [normalizedUser])
+      await this.#lock(trx, scopeId, [userId], 'trusted')
       const state = await this.#readScopeMembershipState(trx, scopeId)
       if (state.kind !== 'empty') throw new E_ACCESS_CONTROL_SCOPE_NOT_EMPTY()
       await this.#requireExistingUser(trx, userId)
@@ -879,7 +873,7 @@ export class MembershipService<Role extends string = string> {
     const normalizedUserId = this.#requireUserKey(input.userId)
     const scopeId = await this.#requireStoredInvitationScopeId(trx, normalizedScopeId)
     const userId = await this.#resolveStoredUserId(trx, normalizedUserId)
-    await this.#lock(trx, scopeId, [userId])
+    await this.#lock(trx, scopeId, [userId], 'trusted')
     if (await this.#read(trx, scopeId, userId)) throw new E_ACCESS_CONTROL_ALREADY_MEMBER()
     await this.#requireScopeReadyForAdmission(trx, scopeId)
     const membership = await this.#insert(trx, { scopeId, userId, role })
@@ -918,7 +912,7 @@ export class MembershipService<Role extends string = string> {
       [this.#requireUserKey(input.userId)]
     )
     const [userId] = userIds
-    await this.#lock(trx, scopeId, [userId])
+    await this.#lock(trx, scopeId, [userId], 'trusted')
     await this.#requireExistingUser(trx, userId)
     if (await this.#read(trx, scopeId, userId)) throw new E_ACCESS_CONTROL_ALREADY_MEMBER()
     await this.#requireScopeReadyForAdmission(trx, scopeId)
@@ -1018,11 +1012,15 @@ export class MembershipService<Role extends string = string> {
   async prepareAccountDeletion(input: PrepareAccountDeletionInput): Promise<void> {
     const trx = this.#requireTrx(input.trx, 'prepareAccountDeletion')
     const userId = await this.#resolveStoredUserId(trx, this.#requireUserKey(input.userId))
-    const memberships = await this.#readAll(trx, userId)
+    const before = await this.#readAll(trx, userId)
+    // An empty scope set skips lockRow, which verifies that Account Kit holds the SQLite writer lock.
+    if (before.length === 0 && trx.dialect.name === 'better-sqlite3')
+      await this.#runner.lockRow(trx, this.#usersTable, userId)
     await lockScopes(this.#runner, trx, {
       scopeTable: this.#scopeTable,
-      scopeIds: memberships.map((membership) => membership.scopeId),
+      scopeIds: before.map((membership) => membership.scopeId),
     })
+    const memberships = await this.#readAll(trx, userId)
     const ownerRole = this.#access.ownerRole
     if (memberships.some((membership) => holdsOwnership(ownerRole, membership)))
       throw new E_ACCESS_CONTROL_LAST_OWNER()
@@ -1062,7 +1060,7 @@ export class MembershipService<Role extends string = string> {
       usersTable: this.#usersTable,
       userIds: before.map((membership) => membership.userId),
     })
-    await lockScope(this.#runner, trx, { scopeTable: this.#scopeTable, scopeId })
+    await lockScope(this.#runner, trx, { scopeTable: this.#scopeTable, scopeId, access: 'trusted' })
     const members = await this.#listScopeMemberships(trx, scopeId)
     if (
       !haveSameKeys(

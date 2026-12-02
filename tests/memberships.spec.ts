@@ -165,7 +165,7 @@ test.group('memberships: ordinary operations (spec 5.2)', (group) => {
           role: 'viewer',
         })
       ),
-      'E_ACCESS_CONTROL_SCOPE_NOT_FOUND'
+      'E_ACCESS_CONTROL_FORBIDDEN'
     )
     assert.equal(
       await codeOf(

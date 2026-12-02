@@ -1,5 +1,9 @@
 // The lock process (specification 4.2): user rows ascending, then scope rows ascending.
-import { E_ACCESS_CONTROL_SCOPE_NOT_FOUND } from './errors.ts'
+import {
+  E_ACCESS_CONTROL_FORBIDDEN,
+  E_ACCESS_CONTROL_NOT_A_MEMBER,
+  E_ACCESS_CONTROL_SCOPE_NOT_FOUND,
+} from './errors.ts'
 import type { ScopeKey, TransactionRunner, Trx, UserKey } from './types.ts'
 
 /** Unique keys in code-unit order of `String(key)`, so integer keys sort as strings. */
@@ -30,15 +34,23 @@ export async function lockUsers(
   for (const userId of sortUniqueKeys(userIds)) await runner.lockRow(trx, usersTable, userId)
 }
 
-/** Locks one scope row and proves it exists; otherwise `SCOPE_NOT_FOUND`. */
+const missingScopeErrors = {
+  trusted: E_ACCESS_CONTROL_SCOPE_NOT_FOUND,
+  actor: E_ACCESS_CONTROL_FORBIDDEN,
+  leave: E_ACCESS_CONTROL_NOT_A_MEMBER,
+}
+
+export type ScopeAccess = keyof typeof missingScopeErrors
+
+/** Locks one scope row and proves it exists, applying the caller's disclosure rule. */
 export async function lockScope(
   runner: TransactionRunner,
   trx: Trx,
-  { scopeTable, scopeId }: { scopeTable: string; scopeId: ScopeKey }
+  { scopeTable, scopeId, access }: { scopeTable: string; scopeId: ScopeKey; access: ScopeAccess }
 ): Promise<void> {
   await runner.lockRow(trx, scopeTable, scopeId)
   const row = await trx.from(scopeTable).select('id').where('id', scopeId).first()
-  if (row === undefined || row === null) throw new E_ACCESS_CONTROL_SCOPE_NOT_FOUND()
+  if (row === undefined || row === null) throw new missingScopeErrors[access]()
 }
 
 /** Locks several scope rows, ascending. */
@@ -48,5 +60,5 @@ export async function lockScopes(
   { scopeTable, scopeIds }: { scopeTable: string; scopeIds: Iterable<ScopeKey> }
 ): Promise<void> {
   for (const scopeId of sortUniqueKeys(scopeIds))
-    await lockScope(runner, trx, { scopeTable, scopeId })
+    await lockScope(runner, trx, { scopeTable, scopeId, access: 'trusted' })
 }

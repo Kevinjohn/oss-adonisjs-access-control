@@ -16,10 +16,10 @@ export interface AccessControlKitCallbackOptions {
   onAccountDeletingTransaction?: AccountKitConfig['onAccountDeletingTransaction']
   /**
    * `'required'` denies invitation authorization without the admission provider.
-   * `'optional'` (the default, also accepted as `true`) checks admission when registered.
+   * `'optional'` (the default) checks admission when registered.
    * `false` authorizes solely through the Access Control membership and role rules.
    */
-  admission?: 'required' | 'optional' | boolean
+  admission?: 'required' | 'optional' | false
 }
 
 /** The callbacks to spread into `defineConfig` in `config/account_kit.ts`. */
@@ -28,7 +28,7 @@ export interface AccessControlKitCallbacks {
   authorize: AuthorizationCallbacks
   /** Creates the membership an accepted team invitation grants, then runs the app's callback. */
   onInvitationAccepted: NonNullable<AccountKitConfig['onInvitationAccepted']>
-  /** Removes the user's memberships (refusing an active owner), then runs the app's callback. */
+  /** Removes the user's memberships (refusing an owner), then runs the app's callback. */
   onAccountDeletingTransaction: NonNullable<AccountKitConfig['onAccountDeletingTransaction']>
   /** The user's memberships for the kit's account export. */
   exportAccountData: NonNullable<AccountKitConfig['exportAccountData']>

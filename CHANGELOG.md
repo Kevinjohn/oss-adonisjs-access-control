@@ -11,6 +11,14 @@
 - Managers can submit their unchanged role or status without a write. Users can administer
   their own identity even when they have no memberships.
 
+- Membership management returns `E_ACCESS_CONTROL_FORBIDDEN` for missing scopes, matching the
+  refusal for outsiders in existing scopes.
+- Account deletion checks current memberships under scope locks and requires Account Kit's
+  writer lock on SQLite even when the account has no memberships.
+- `accessControlKitCallbacks` validates `admission` at configuration time. Replace
+  `admission: true` with `admission: 'optional'` or omit the option. Invitation acceptance
+  chains the application callback for both null and omitted scopes.
+
 ### Migrations
 
 - Newly generated `access_control_create_memberships` migrations restrict `status` to

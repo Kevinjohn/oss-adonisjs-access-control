@@ -132,6 +132,54 @@ test.group('locks: order and scope existence (spec 4.2)', (group) => {
     )
   })
 
+  test('outsiders get the same refusal for existing and missing scopes in every managed write', async ({
+    assert,
+  }) => {
+    const scope = await f.createScope()
+    const missing = await f.createScope()
+    const owner = await f.createUser('Diana Prince')
+    const outsider = await f.createUser('Bruce Wayne')
+    await f.memberships.createFirstMember({ scopeId: scope, userId: owner })
+    await f.db.from(f.names.scope).where('id', missing).delete()
+    f.changes.length = 0
+
+    const operations = {
+      add: (scopeId: number | string) =>
+        f.memberships.add({ scopeId, actor: actor(outsider), userId: owner, role: 'editor' }),
+      changeRole: (scopeId: number | string) =>
+        f.memberships.changeRole({
+          scopeId,
+          actor: actor(outsider),
+          userId: owner,
+          role: 'editor',
+        }),
+      setStatus: (scopeId: number | string) =>
+        f.memberships.setStatus({
+          scopeId,
+          actor: actor(outsider),
+          userId: owner,
+          status: 'suspended',
+        }),
+      remove: (scopeId: number | string) =>
+        f.memberships.remove({ scopeId, actor: actor(outsider), userId: owner }),
+      transferOwnership: (scopeId: number | string) =>
+        f.memberships.transferOwnership({ scopeId, actor: actor(outsider), toUserId: owner }),
+    }
+
+    const refusals = 'E_ACCESS_CONTROL_FORBIDDEN'
+    const results: Record<string, string[]> = {}
+    for (const [operation, run] of Object.entries(operations))
+      results[operation] = [await codeOf(run(scope)), await codeOf(run(missing))]
+    assert.deepEqual(results, {
+      add: [refusals, refusals],
+      changeRole: [refusals, refusals],
+      setStatus: [refusals, refusals],
+      remove: [refusals, refusals],
+      transferOwnership: [refusals, refusals],
+    })
+    assert.deepEqual(f.changes, [])
+  })
+
   test('listForScope locks the actor and scope in caller and package transactions', async ({
     assert,
   }) => {

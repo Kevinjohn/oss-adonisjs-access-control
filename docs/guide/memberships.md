@@ -51,8 +51,8 @@ client summaries and exports; the scope middleware still refuses them with
 Manager writes take an `actor` (the acting user), open a transaction through Account Kit's runner,
 lock the rows in a fixed order, load the actor's own membership in the scope and apply the
 [rules](rules.md). The actor must be an active member; a missing or suspended actor gets
-`E_ACCESS_CONTROL_FORBIDDEN` before the target is looked at, so a non-manager cannot learn
-whether someone is a member from a 404 versus a 403.
+`E_ACCESS_CONTROL_FORBIDDEN` before the target is looked at. A missing scope returns the same
+refusal for every actor-authorised operation.
 
 | Method              | Input                                       | Result     | Change record `type`               |
 | ------------------- | ------------------------------------------- | ---------- | ---------------------------------- |
@@ -65,7 +65,7 @@ whether someone is a member from a 404 versus a 403.
 
 - `listForScope` requires `members:list`, pages by `created_at` then `id` with an opaque cursor,
   and accepts a `limit` from 1 to 100 (default 25). Authorization and page retrieval share one
-  transaction. An inaccessible or missing scope returns `E_ACCESS_CONTROL_FORBIDDEN`.
+  transaction.
   Each page returns `{ items, nextCursor }`.
   Use `nextCursor` as the next call's `cursor`. It is `null` on the last or an empty page, where
   an empty page has `items: []`.

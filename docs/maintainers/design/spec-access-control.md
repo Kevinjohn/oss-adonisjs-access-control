@@ -517,8 +517,9 @@ it) and, before reading memberships:
    user's set of memberships cannot change while that row is held.
 2. **Locks the scope row**: `lockRow(trx, config.scope.table, scopeId)`, then on every database
    `trx.from(config.scope.table).select('id').where('id', scopeId).first()`; `undefined` →
-   `SCOPE_NOT_FOUND`. (`lockRow` returns nothing and is a no-op on SQLite, where the kit runner already
-   holds the writer lock.)
+   a refusal based on the operation. Trusted operations return `SCOPE_NOT_FOUND`, actor-authorised
+   operations return `FORBIDDEN`, and `leave` returns `NOT_A_MEMBER`. On SQLite, `lockRow`
+   verifies the kit's writer lock.
 3. Re-reads the memberships it needs through `trx`.
 4. Checks, writes, calls `onMembershipChanged`, returns.
 
@@ -549,7 +550,8 @@ packed consumer tests a cross-user membership write with the `trx` supplied by
 - Tests and `examples/consumer` create, on every database, the kit's `account_transaction_lock` table
   (row id 1, version 0, from the kit's stub), a users table and a scope table with `id` primary keys
   for each key type under test (`tests/helpers/schema.ts`). The kit runner throws without the lock row.
-- No method retries; the kit runner owns SQLite busy retries. Committed work is never replayed.
+- The kit runner owns SQLite busy retries. Each attempt resolves stored key spellings from the original
+  normalised inputs. Committed work is never replayed.
 - Network, mail and other side effects are never performed inside these transactions.
 - The tested SQLite exception: a caller `trx` from `authentication.withCurrent` may carry
   cross-user membership writes in the configuration of section 4.2; the package still locks in the
@@ -692,8 +694,10 @@ check only, not the gap between check and kit operation; this is documented.
 `memberships.prepareAccountDeletion({ userId, trx })`, called by the kit's deleting hook:
 
 1. The user row is already locked by the kit; read the user's memberships through `trx`.
-2. Lock those scope rows ascending.
-3. If the user is the active `O` of any scope → `LAST_OWNER`.
+2. Lock those scope rows ascending. If there are no scope rows on SQLite, verify the writer
+   lock through the transaction runner.
+3. Re-read the memberships through `trx`. If the user holds `O` in any scope, including while
+   suspended, return `LAST_OWNER`.
 4. Otherwise delete every membership of the user, emitting `membership.removed` with
    `actorId: null, reason: 'account_deleted'` for each, so the kit's user delete then passes the
    `RESTRICT` foreign key.
@@ -728,23 +732,23 @@ message. Throw the class exported by `src/errors.ts` under that code. Applicatio
 Invalid application configuration or a missing required transaction raises AdonisJS
 `InvalidArgumentsException`. A service accessed before initialization raises `RuntimeException`.
 
-| Code                               | HTTP | Message                                                                                 | Thrown when                                                                             |
-| ---------------------------------- | ---- | --------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
-| `E_ACCESS_CONTROL_FORBIDDEN`       | 403  | You do not have permission to do that.                                                  | actor lacks membership, is suspended, lacks the key, or is not the owner for a transfer |
-| `E_ACCESS_CONTROL_NOT_A_MEMBER`    | 404  | That person is not a member of this team.                                               | target membership missing                                                               |
-| `E_ACCESS_CONTROL_USER_NOT_FOUND`  | 404  | That person does not exist.                                                             | `add` for a missing users row                                                           |
-| `E_ACCESS_CONTROL_ALREADY_MEMBER`  | 409  | That person is already a member of this team.                                           | add or accept on an existing membership                                                 |
-| `E_ACCESS_CONTROL_UNKNOWN_ROLE`    | 422  | That role does not exist.                                                               | a role outside the tuple                                                                |
-| `E_ACCESS_CONTROL_RANK_TOO_LOW`    | 403  | You cannot manage someone with a higher role.                                           | rank rules                                                                              |
-| `E_ACCESS_CONTROL_OWNER_PROTECTED` | 409  | The owner cannot be changed, suspended or removed except through an ownership transfer. | owner targeted, assigned, or leaving                                                    |
-| `E_ACCESS_CONTROL_SELF_MANAGEMENT` | 409  | You cannot change your own role or status.                                              | self role or status change; transfer to self                                            |
-| `E_ACCESS_CONTROL_OWNER_DISABLED`  | 409  | This application has no owner role.                                                     | transfer without `ownerRole`                                                            |
-| `E_ACCESS_CONTROL_LAST_OWNER`      | 409  | Transfer ownership before deleting this account.                                        | account deletion while owner                                                            |
-| `E_ACCESS_CONTROL_SCOPE_NOT_EMPTY` | 409  | This team already has members.                                                          | `createFirstMember` on a non-empty scope                                                |
-| `E_ACCESS_CONTROL_SCOPE_NOT_FOUND` | 404  | That team does not exist.                                                               | scope row missing during lock                                                           |
-| `E_ACCESS_CONTROL_INVALID_INPUT`   | 422  | The request is not valid.                                                               | malformed keys, bad trusted-op input, transfer to a suspended member                    |
-| `E_ACCESS_CONTROL_INVALID_CONFIG`  | 500  | The access-control configuration is not valid.                                          | invalid stored membership role, status or timestamp                                     |
-| `E_ACCESS_CONTROL_CONFLICT`        | 409  | The team changed while it was being deleted. Try again.                                 | `removeAllForScope`: the member set changed between read and lock                       |
+| Code                               | HTTP | Message                                                                                 | Thrown when                                                                                                        |
+| ---------------------------------- | ---- | --------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `E_ACCESS_CONTROL_FORBIDDEN`       | 403  | You do not have permission to do that.                                                  | an actor-authorised operation has a missing scope, or the actor lacks the required active membership or permission |
+| `E_ACCESS_CONTROL_NOT_A_MEMBER`    | 404  | That person is not a member of this team.                                               | the target membership is missing, or `leave` finds the scope missing                                               |
+| `E_ACCESS_CONTROL_USER_NOT_FOUND`  | 404  | That person does not exist.                                                             | `add` for a missing users row                                                                                      |
+| `E_ACCESS_CONTROL_ALREADY_MEMBER`  | 409  | That person is already a member of this team.                                           | add or accept on an existing membership                                                                            |
+| `E_ACCESS_CONTROL_UNKNOWN_ROLE`    | 422  | That role does not exist.                                                               | a role outside the tuple                                                                                           |
+| `E_ACCESS_CONTROL_RANK_TOO_LOW`    | 403  | You cannot manage someone with a higher role.                                           | rank rules                                                                                                         |
+| `E_ACCESS_CONTROL_OWNER_PROTECTED` | 409  | The owner cannot be changed, suspended or removed except through an ownership transfer. | owner targeted, assigned, or leaving                                                                               |
+| `E_ACCESS_CONTROL_SELF_MANAGEMENT` | 409  | You cannot change your own role or status.                                              | self role or status change; transfer to self                                                                       |
+| `E_ACCESS_CONTROL_OWNER_DISABLED`  | 409  | This application has no owner role.                                                     | transfer without `ownerRole`                                                                                       |
+| `E_ACCESS_CONTROL_LAST_OWNER`      | 409  | Transfer ownership before deleting this account.                                        | account deletion while owner                                                                                       |
+| `E_ACCESS_CONTROL_SCOPE_NOT_EMPTY` | 409  | This team already has members.                                                          | `createFirstMember` on a non-empty scope                                                                           |
+| `E_ACCESS_CONTROL_SCOPE_NOT_FOUND` | 404  | That team does not exist.                                                               | a trusted operation finds the scope row missing                                                                    |
+| `E_ACCESS_CONTROL_INVALID_INPUT`   | 422  | The request is not valid.                                                               | malformed keys, bad trusted-op input, transfer to a suspended member                                               |
+| `E_ACCESS_CONTROL_INVALID_CONFIG`  | 500  | The access-control configuration is not valid.                                          | invalid stored membership role, status or timestamp                                                                |
+| `E_ACCESS_CONTROL_CONFLICT`        | 409  | The team changed while it was being deleted. Try again.                                 | `removeAllForScope`: the member set changed between read and lock                                                  |
 
 Elsewhere in this spec, codes are written without the `E_ACCESS_CONTROL_` prefix for brevity. The
 scope middleware's refusals use `FORBIDDEN`.
@@ -840,7 +844,7 @@ export function accessControlKitCallbacks(options?: {
   /** Existing app callback to run after the package's, in the same transaction. */
   onInvitationAccepted?: AccountKitConfig['onInvitationAccepted']
   /** Required denies authorization if the admission provider is absent. */
-  admission?: 'required' | 'optional' | boolean
+  admission?: 'required' | 'optional' | false
 }): {
   authorize: Required<
     Pick<AuthorizationCallbacks, 'invite' | 'manageInvitation' | 'listInvitations'>
@@ -858,7 +862,7 @@ Behaviour:
 | `authorize.invite(actor, role, context)`                 | Never locks: reads through `context.trx` without `forUpdate`. False if `context.scope` is null or malformed, `role` unknown or `O`, actor not admitted (when admission is enabled), actor lacks an active membership with `invitations:manage` in that scope, or `rank(role) > rank(actorRole)`. Uses `context.trx` when present (the kit's in-transaction recheck), otherwise a plain read. |
 | `authorize.manageInvitation(actor, invitation, context)` | same checks against `invitation.scope` and `invitation.role`                                                                                                                                                                                                                                                                                                                                 |
 | `authorize.listInvitations(actor, context)`              | false if `context.scope` is null; else actor admitted and has an active membership with `invitations:manage` in that scope                                                                                                                                                                                                                                                                   |
-| `onInvitationAccepted(user, invitation, trx)`            | null `invitation.scope` → do nothing (not a team invitation); else `acceptInvitation({ scopeId: invitation.scope, userId: user.id, role: invitation.role, invitationId: invitation.id, trx })`; then the app callback if given                                                                                                                                                               |
+| `onInvitationAccepted(user, invitation, trx)`            | For a set scope, call `acceptInvitation({ scopeId: invitation.scope, userId: user.id, role: invitation.role, invitationId: invitation.id, trx })`; then the app callback if given                                                                                                                                                                                                            |
 | `onAccountDeletingTransaction(user, trx)`                | `memberships.prepareAccountDeletion({ userId: user.id, trx })` (5.4)                                                                                                                                                                                                                                                                                                                         |
 | `exportAccountData(user, trx)`                           | `memberships.exportFor({ userId: user.id, trx })`                                                                                                                                                                                                                                                                                                                                            |
 
@@ -867,9 +871,10 @@ Behaviour:
 - The callbacks are created in `config/account_kit.ts`, before providers boot, so they resolve
   `AccessControl` lazily on every call (`app.container.make('access_control.manager')`), never at creation.
 - The Account Admission package registers the `admission` binding. `'required'` denies authorization
-  if the binding is absent at call time. `'optional'`, `true` and an omitted option allow the
+  if the binding is absent at call time. `'optional'` and an omitted option allow the
   membership and role checks to suffice if the binding is absent. Both modes use
   `AccountAdmission.isAdmitted(userId, trx)` when the binding exists. `false` skips that check.
+  Invalid values throw `InvalidArgumentsException` when creating the callbacks.
 - **Acceptance failures fail the whole acceptance [decided].** `acceptInvitation` errors
   (`SCOPE_NOT_FOUND` for a deleted team, `UNKNOWN_ROLE`/`INVALID_INPUT` for a renamed or owner role,
   `ALREADY_MEMBER`) propagate and roll back the kit's acceptance transaction, matching #768's proposal.
