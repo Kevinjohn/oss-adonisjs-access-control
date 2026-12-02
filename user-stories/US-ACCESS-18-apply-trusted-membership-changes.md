@@ -11,7 +11,7 @@ As an application lifecycle integration, I want to grant a membership after appl
 
 ## Acceptance criteria
 
-- `grant` creates a non-owner membership only after the application has independently authorized it; it requires the Kit runner transaction and refuses a missing user, missing scope duplicate membership, or an empty scope when owner rules are enabled.
+- `grant` creates a non-owner membership only after the application has independently authorized it; it requires the Kit runner transaction and refuses a missing user, missing scope, duplicate membership, or an empty scope when owner rules are enabled.
 - The method has no actor authorization of its own. Host keeps it behind its admission/eligibility policy and passes the existing Kit transaction.
 
 ## User flow
