@@ -254,6 +254,11 @@ test.group('Account Kit callbacks: acceptance, deletion and export (spec 9)', (g
     })
     f = await fixture(booted)
     const schema = booted.db.connection().schema
+    await booted.db.connection().schema.createTable('account_invitations', (table) => {
+      table.increments('id')
+      table.string('email', 254).notNullable()
+      table.timestamp('expires_at', { useTz: true, precision: 3 }).notNullable()
+    })
     if (!(await schema.hasTable('account_admissions'))) {
       await schema.createTable('account_admissions', (table) => {
         table.increments('id')
@@ -274,6 +279,7 @@ test.group('Account Kit callbacks: acceptance, deletion and export (spec 9)', (g
     }
     return async () => {
       await booted.db.connection().schema.dropTableIfExists('account_admissions')
+      await booted.db.connection().schema.dropTableIfExists('account_invitations')
       await booted.close()
     }
   })
