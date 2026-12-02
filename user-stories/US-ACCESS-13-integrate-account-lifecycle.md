@@ -11,11 +11,11 @@ As an application integrator, I want to export membership data with account reco
 
 ## Acceptance criteria
 
-- Account Kit requires `currentPassword` for a password-backed account. A passwordless account needs social authentication enabled and a `recentProof` for this operation. Proof refusal stops the operation before the Access Control callback.
+- Account Kit requires `currentPassword` for a password-backed account. For a passwordless account, Account Kit requires social authentication and consumes a one-time `recentProof` for `account_export` inside the export transaction before calling Access Control. Proof refusal stops the operation before the callback. A rollback restores the proof and a committed export spends it.
 - Exporting a stored row with an invalid status or a missing or unreadable required timestamp raises `E_ACCESS_CONTROL_INVALID_CONFIG` (500). The host receives the failure before the export completes. See [storage and export tests](../tests/membership_storage.spec.ts).
 
 - Account export includes `application.memberships` with `scopeId`, `role`, `status`, `createdAt` and `updatedAt`. Both timestamps are ISO strings in UTC.
-- Export is a plain read through the supplied transaction; host wires the surrounding export route and response. The direct service returns the complete document. If Account Kit detects a fault after commit, it throws `E_ACCOUNT_KIT_POST_COMMIT` carrying `outcome: { kind: 'account_export', document }`.
+- Access Control reads memberships through the supplied transaction without changing them. The host wires the surrounding export route and response. The direct service returns the complete document. If Account Kit detects a fault after commit, it throws `E_ACCOUNT_KIT_POST_COMMIT` carrying `outcome: { kind: 'account_export', document }`.
 
 ## User flow
 
@@ -33,7 +33,7 @@ Scope: package behaviour; the host owns team records, page rendering, route plac
 
 ```mermaid
 flowchart TD
-    A0["Kit accountData.export checks feature and throttles, then confirms actor in transaction"] --> A["Kit calls configured exportAccountData(user, trx)"] --> B["memberships.exportFor({ userId, trx })"]
+    A0["Kit accountData.export checks feature and throttle, then confirms actor and spends recent proof for a passwordless account in trx"] --> A["Kit calls configured exportAccountData(user, trx)"] --> B["memberships.exportFor({ userId, trx })"]
     A0 -->|Refused| R["Kit returns an error"]
     B --> C["Return memberships with UTC ISO timestamps; Kit copies the application section into the document"]
     C -->|Commit succeeds| D["Return document"]

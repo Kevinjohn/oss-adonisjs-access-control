@@ -14,14 +14,16 @@ As an application operator, I want to remove memberships when deleting a scope s
 - The method snapshots current member IDs, locks user rows then scope, and checks the set did not change.
 - Concurrent membership-set change raises `E_ACCESS_CONTROL_CONFLICT`; host retries the whole deletion transaction.
 - Membership rows and `membership.removed` events with reason `scope_deleted` share the host transaction. Optional actor is recorded in events only, not authorized by this method.
-- The method does not touch the scope's pending Account Kit invitations. Revoke live invitations before deleting the scope or removing the memberships needed to authorize revocation ([US-ACCESS-24](US-ACCESS-24-revoke-invitation.md)). Otherwise, a matched invitation to a deleted scope makes the invitee's activation or confirming password reset fail on every retry ([US-ACCESS-10](US-ACCESS-10-accept-invitation.md)).
+- Pending Account Kit invitations are outside membership cleanup. Use host controls to pause sends and resends for the scope and wait for in-flight requests to finish. List and [revoke live invitations](US-ACCESS-24-revoke-invitation.md) while the scope and authorizing memberships still exist. Keep the pause in place through deletion. If an invitation remains live after the scope is deleted, it can block a matching invitee’s activation or confirming password reset until expiry or operator cleanup ([US-ACCESS-10](US-ACCESS-10-accept-invitation.md)).
 
 ## User flow
 
 ```mermaid
 flowchart TD
-    A["Application plans scope deletion"] --> P["Revoke any live invitations while the scope and authorizing membership still exist"]
-    P --> B["Remove scope memberships before deleting scope row"]
+    A["Application plans scope deletion"] --> W["Pause sends and resends for this scope and wait for in-flight requests"]
+    W --> P["List and revoke live invitations while the scope and authorizing memberships exist"]
+    P -->|Refused or uncertain| X["Resolve invitation cleanup before deleting"]
+    P -->|Resolved| B["Keep the pause in place and remove memberships before deleting the scope row"]
     B --> C{"Membership set remained stable?"}
     C -->|No| D["Retry deletion transaction"]
     C -->|Yes| E["Delete scope and commit together"]
@@ -29,7 +31,7 @@ flowchart TD
 
 ## Code flow
 
-Scope: package behaviour and host callback boundary; the application owns its screens, scope records and transaction commit.
+Scope begins at membership cleanup. The host coordinates invitation writes and [Kit revocation](US-ACCESS-24-revoke-invitation.md#code-flow) before entering the scope deletion transaction, then owns its commit.
 
 ```mermaid
 flowchart TD
