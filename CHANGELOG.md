@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+- Bootstrap owner-enabled scopes with `createFirstMember` before granting membership or accepting
+  the first invitation. Bootstrap reports a missing user with `E_ACCESS_CONTROL_USER_NOT_FOUND`.
+- Owners can migrate, suspend or remove memberships with historical roles. Ownership transfer
+  and client membership summaries require a configured role. The `from` value of
+  `membership.role_changed` can contain a historical role. Account deletion refuses owners
+  even while suspended.
+- Managers can submit their unchanged role or status without a write. Users can administer
+  their own identity even when they have no memberships.
+
+### Migrations
+
+- Newly generated `access_control_create_memberships` migrations restrict `status` to
+  `active` and `suspended` on tables created with the updated migration.
+
 ## 0.8.1 - 2026-12-01
 
 - Test the optional admission integration with Account Admission `0.6.0`.

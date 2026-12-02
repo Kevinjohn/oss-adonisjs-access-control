@@ -25,6 +25,8 @@ import { requireValidKey } from './keys.ts'
 import { readStoredParentId, resolveStoredParentId } from './stored_keys.ts'
 import { lockScope, lockScopes, lockUsers, sortUniqueKeys, haveSameKeys } from './locks.ts'
 import { decodeCursor, encodeCursor } from './pagination.ts'
+import { classifyMembership, holdsOwnership, isMembershipStatus } from './membership_state.ts'
+import { decideHistoricalRoleManagement } from './rules.ts'
 import type {
   Membership,
   MembershipChange,
@@ -67,7 +69,7 @@ interface Row {
   updated_at: unknown
 }
 
-const statuses: readonly MembershipStatus[] = ['active', 'suspended']
+type ScopeMembershipState = { kind: 'empty' } | { kind: 'populated' }
 
 function allow(result: RuleResult): void {
   if (!result.allowed) throw new errors[result.code]()
@@ -144,7 +146,7 @@ export class MembershipService<Role extends string = string> {
       throw new E_ACCESS_CONTROL_INVALID_CONFIG(
         'access-control: stored membership has an invalid role'
       )
-    if (!statuses.includes(row.status as MembershipStatus))
+    if (!isMembershipStatus(row.status))
       throw new E_ACCESS_CONTROL_INVALID_CONFIG(
         'access-control: stored membership has an unsupported status'
       )
@@ -152,7 +154,7 @@ export class MembershipService<Role extends string = string> {
       scopeId: this.#requireScopeKey(row.scope_id),
       userId: this.#requireUserKey(row.user_id),
       role: row.role,
-      status: row.status as MembershipStatus,
+      status: row.status,
       createdAt: this.#readRequiredTimestamp(row.created_at, 'created_at'),
       updatedAt: this.#readRequiredTimestamp(row.updated_at, 'updated_at'),
     }
@@ -233,7 +235,11 @@ export class MembershipService<Role extends string = string> {
       scopeId,
       userId,
       patch,
-    }: { scopeId: ScopeKey; userId: UserKey; patch: Record<string, unknown> }
+    }: {
+      scopeId: ScopeKey
+      userId: UserKey
+      patch: { role: string } | { status: MembershipStatus }
+    }
   ) {
     await trx
       .from(this.#table)
@@ -296,16 +302,37 @@ export class MembershipService<Role extends string = string> {
     return { scopeId: await this.#resolveStoredScopeId(trx, scopeId), userIds: users }
   }
 
+  /** Read the first-member boundary while holding the scope lock. */
+  async #readScopeMembershipState(trx: Trx, scopeId: ScopeKey): Promise<ScopeMembershipState> {
+    const existing = await trx.from(this.#table).select('id').where('scope_id', scopeId).first()
+    if (existing) return { kind: 'populated' }
+    return { kind: 'empty' }
+  }
+
+  async #requireScopeReadyForAdmission(trx: Trx, scopeId: ScopeKey): Promise<void> {
+    if (this.#access.ownerRole === undefined) return
+    const state = await this.#readScopeMembershipState(trx, scopeId)
+    if (state.kind === 'empty')
+      throw new E_ACCESS_CONTROL_INVALID_INPUT(
+        'access-control: create the first member as owner before admitting another member'
+      )
+  }
+
+  async #requireExistingUser(trx: Trx, userId: UserKey): Promise<void> {
+    const user = await trx.from(this.#usersTable).select('id').where('id', userId).first()
+    if (!user) throw new E_ACCESS_CONTROL_USER_NOT_FOUND()
+  }
+
   /**
    * The actor's active membership, then the rows that depend only on the actor: an unknown actor
    * role and `members:manage`. The target is looked at only after these pass.
    */
   async #requireManager(trx: Trx, scopeId: ScopeKey, actorId: UserKey): Promise<Membership> {
-    const actor = await this.#read(trx, scopeId, actorId)
-    if (!actor || actor.status !== 'active') throw new E_ACCESS_CONTROL_FORBIDDEN()
-    if (this.#access.rank(actor.role) < 0) throw new E_ACCESS_CONTROL_UNKNOWN_ROLE()
-    if (!this.#access.can(actor.role, 'members:manage')) throw new E_ACCESS_CONTROL_FORBIDDEN()
-    return actor
+    const state = classifyMembership(this.#access.roles, await this.#read(trx, scopeId, actorId))
+    if (state.kind === 'historical') throw new E_ACCESS_CONTROL_UNKNOWN_ROLE()
+    if (state.kind !== 'active' || !this.#access.can(state.membership.role, 'members:manage'))
+      throw new E_ACCESS_CONTROL_FORBIDDEN()
+    return state.membership
   }
 
   async #requireTarget(trx: Trx, scopeId: ScopeKey, userId: UserKey): Promise<Membership> {
@@ -360,11 +387,9 @@ export class MembershipService<Role extends string = string> {
     userId: UserKey,
     trx?: Trx
   ): Promise<(Membership & { role: Role; status: 'active' }) | null> {
-    const membership = await this.find(scopeId, userId, trx)
-    if (membership?.status !== 'active') return null
-    const role = this.#access.roles.find((configured) => configured === membership.role)
-    if (role === undefined) throw new E_ACCESS_CONTROL_UNKNOWN_ROLE()
-    return { ...membership, role, status: 'active' }
+    const state = classifyMembership(this.#access.roles, await this.find(scopeId, userId, trx))
+    if (state.kind === 'historical') throw new E_ACCESS_CONTROL_UNKNOWN_ROLE()
+    return state.kind === 'active' ? state.membership : null
   }
 
   /**
@@ -420,14 +445,13 @@ export class MembershipService<Role extends string = string> {
    */
   async authorize(input: AuthorizeInput): Promise<Membership> {
     const trx = this.#requireTrx(input.trx, 'authorize')
-    const membership = await this.find(input.scopeId, input.userId, trx)
-    if (
-      !membership ||
-      membership.status !== 'active' ||
-      !this.#access.can(membership.role, input.permission)
+    const state = classifyMembership(
+      this.#access.roles,
+      await this.find(input.scopeId, input.userId, trx)
     )
+    if (state.kind !== 'active' || !this.#access.can(state.membership.role, input.permission))
       throw new E_ACCESS_CONTROL_FORBIDDEN()
-    return membership
+    return state.membership
   }
 
   /**
@@ -521,18 +545,17 @@ export class MembershipService<Role extends string = string> {
       scopeId = stored.scopeId
       await this.#lock(trx, scopeId, [actorId, userId])
       const actor = await this.#requireManager(trx, scopeId, actorId)
+      if (actorId === userId) throw new E_ACCESS_CONTROL_ALREADY_MEMBER()
       // The role rows depend on the actor and the input alone, so they come before the user lookup.
       allow(
         this.#access.decideAssignment({
           actorRole: actor.role,
           targetRole: role,
           nextRole: role,
-          // An actor adding themselves is already a member: ALREADY_MEMBER below, not SELF_MANAGEMENT.
           isSelf: false,
         })
       )
-      const user = await trx.from(this.#usersTable).select('id').where('id', userId).first()
-      if (!user) throw new E_ACCESS_CONTROL_USER_NOT_FOUND()
+      await this.#requireExistingUser(trx, userId)
       if (await this.#read(trx, scopeId, userId)) throw new E_ACCESS_CONTROL_ALREADY_MEMBER()
       const membership = await this.#insert(trx, { scopeId, userId, role })
       await this.#notifyMembershipChanged(
@@ -544,7 +567,8 @@ export class MembershipService<Role extends string = string> {
   }
 
   /**
-   * Changes a member's role. An unchanged role writes nothing and emits nothing.
+   * Changes a member's role. An unchanged role writes nothing and emits nothing. The owner
+   * can migrate a historical role to a configured non-owner role.
    *
    * @example
    * ```ts
@@ -567,13 +591,19 @@ export class MembershipService<Role extends string = string> {
       scopeId = stored.scopeId
       await this.#lock(trx, scopeId, [actorId, userId])
       const actor = await this.#requireManager(trx, scopeId, actorId)
+      if (actorId === userId) {
+        if (actor.role === role) return actor
+        throw new E_ACCESS_CONTROL_SELF_MANAGEMENT()
+      }
       const target = await this.#requireTarget(trx, scopeId, userId)
+      const historical = this.#access.rank(target.role) < 0
+      if (historical) allow(decideHistoricalRoleManagement(this.#access.ownerRole, actor.role))
       allow(
         this.#access.decideAssignment({
           actorRole: actor.role,
-          targetRole: target.role,
+          targetRole: historical ? role : target.role,
           nextRole: role,
-          isSelf: actorId === userId,
+          isSelf: false,
         })
       )
       if (target.role === role) return target
@@ -584,7 +614,7 @@ export class MembershipService<Role extends string = string> {
           scopeId,
           userId,
           actorId,
-          from: target.role as Role,
+          from: target.role,
           to: role as Role,
         },
         trx
@@ -595,6 +625,7 @@ export class MembershipService<Role extends string = string> {
 
   /**
    * Suspends or reactivates a member. An unchanged status writes nothing and emits nothing.
+   * The owner can suspend members with historical roles. Reactivation requires a configured role.
    *
    * @example
    * ```ts
@@ -611,7 +642,7 @@ export class MembershipService<Role extends string = string> {
     let userId = this.#requireUserKey(input.userId)
     let actorId = this.#requireUserKey(input.actor.id, 'actor.id')
     const status = input.status
-    if (!statuses.includes(status))
+    if (!isMembershipStatus(status))
       throw new E_ACCESS_CONTROL_INVALID_INPUT('access-control: status must be active or suspended')
     return this.#run(input.trx, async (trx) => {
       const stored = await this.#resolveStoredKeys(trx, scopeId, [actorId, userId])
@@ -619,14 +650,23 @@ export class MembershipService<Role extends string = string> {
       scopeId = stored.scopeId
       await this.#lock(trx, scopeId, [actorId, userId])
       const actor = await this.#requireManager(trx, scopeId, actorId)
+      if (actorId === userId) {
+        if (actor.status === status) return actor
+        throw new E_ACCESS_CONTROL_SELF_MANAGEMENT()
+      }
       const target = await this.#requireTarget(trx, scopeId, userId)
-      allow(
-        this.#access.decideManagement({
-          actorRole: actor.role,
-          targetRole: target.role,
-          isSelf: actorId === userId,
-        })
-      )
+      if (this.#access.rank(target.role) < 0) {
+        if (status === 'active') throw new E_ACCESS_CONTROL_UNKNOWN_ROLE()
+        allow(decideHistoricalRoleManagement(this.#access.ownerRole, actor.role))
+      } else {
+        allow(
+          this.#access.decideManagement({
+            actorRole: actor.role,
+            targetRole: target.role,
+            isSelf: false,
+          })
+        )
+      }
       if (target.status === status) return target
       const membership = await this.#update(trx, { scopeId, userId, patch: { status } })
       await this.#notifyMembershipChanged(
@@ -645,7 +685,7 @@ export class MembershipService<Role extends string = string> {
   }
 
   /**
-   * Removes a member the actor may manage.
+   * Removes a member the actor may manage. The owner can remove members with historical roles.
    *
    * @example
    * ```ts
@@ -664,11 +704,13 @@ export class MembershipService<Role extends string = string> {
       const actor = await this.#requireManager(trx, scopeId, actorId)
       const target = await this.#requireTarget(trx, scopeId, userId)
       allow(
-        this.#access.decideManagement({
-          actorRole: actor.role,
-          targetRole: target.role,
-          isSelf: actorId === userId,
-        })
+        this.#access.rank(target.role) < 0
+          ? decideHistoricalRoleManagement(this.#access.ownerRole, actor.role)
+          : this.#access.decideManagement({
+              actorRole: actor.role,
+              targetRole: target.role,
+              isSelf: actorId === userId,
+            })
       )
       await this.#delete(trx, scopeId, userId)
       await this.#notifyMembershipChanged(
@@ -709,7 +751,7 @@ export class MembershipService<Role extends string = string> {
         throw caught
       }
       const membership = await this.#requireTarget(trx, scopeId, userId)
-      if (this.#access.ownerRole !== undefined && membership.role === this.#access.ownerRole)
+      if (holdsOwnership(this.#access.ownerRole, membership))
         throw new E_ACCESS_CONTROL_OWNER_PROTECTED()
       await this.#delete(trx, scopeId, userId)
       await this.#notifyMembershipChanged(
@@ -720,7 +762,8 @@ export class MembershipService<Role extends string = string> {
   }
 
   /**
-   * The active owner hands the owner role to an active member and takes the highest non-owner role.
+   * The active owner transfers ownership to an active member with a configured role and
+   * takes the highest non-owner role.
    *
    * @example
    * ```ts
@@ -749,6 +792,7 @@ export class MembershipService<Role extends string = string> {
         throw new E_ACCESS_CONTROL_INVALID_INPUT(
           'access-control: ownership can only go to an active member'
         )
+      if (this.#access.rank(target.role) < 0) throw new E_ACCESS_CONTROL_UNKNOWN_ROLE()
       await this.#update(trx, { scopeId, userId: actorId, patch: { role: demotedTo } })
       await this.#update(trx, { scopeId, userId: toUserId, patch: { role: ownerRole } })
       await this.#notifyMembershipChanged(
@@ -766,6 +810,7 @@ export class MembershipService<Role extends string = string> {
 
   /**
    * Trusted: the first member of an empty scope, as owner when owner rules are on.
+   * Requires an existing user.
    *
    * @example
    * ```ts
@@ -795,8 +840,9 @@ export class MembershipService<Role extends string = string> {
       ;[userId] = stored.userIds
       scopeId = stored.scopeId
       await this.#lock(trx, scopeId, [userId])
-      const existing = await trx.from(this.#table).where('scope_id', scopeId).first()
-      if (existing) throw new E_ACCESS_CONTROL_SCOPE_NOT_EMPTY()
+      const state = await this.#readScopeMembershipState(trx, scopeId)
+      if (state.kind !== 'empty') throw new E_ACCESS_CONTROL_SCOPE_NOT_EMPTY()
+      await this.#requireExistingUser(trx, userId)
       const membership = await this.#insert(trx, { scopeId, userId, role })
       await this.#notifyMembershipChanged(
         { type: 'membership.first_member', scopeId, userId, role: role as Role },
@@ -808,6 +854,7 @@ export class MembershipService<Role extends string = string> {
 
   /**
    * Trusted: the membership an accepted invitation grants, inside the kit's transaction.
+   * With owner rules enabled, create the first member before accepting invitations.
    *
    * @example
    * ```ts
@@ -834,6 +881,7 @@ export class MembershipService<Role extends string = string> {
     const userId = await this.#resolveStoredUserId(trx, normalizedUserId)
     await this.#lock(trx, scopeId, [userId])
     if (await this.#read(trx, scopeId, userId)) throw new E_ACCESS_CONTROL_ALREADY_MEMBER()
+    await this.#requireScopeReadyForAdmission(trx, scopeId)
     const membership = await this.#insert(trx, { scopeId, userId, role })
     await this.#notifyMembershipChanged(
       {
@@ -850,6 +898,7 @@ export class MembershipService<Role extends string = string> {
 
   /**
    * Trusted: a membership the application grants after its own admission checks, in its transaction.
+   * With owner rules enabled, create the first member before granting other memberships.
    *
    * @example
    * ```ts
@@ -870,9 +919,9 @@ export class MembershipService<Role extends string = string> {
     )
     const [userId] = userIds
     await this.#lock(trx, scopeId, [userId])
-    const user = await trx.from(this.#usersTable).select('id').where('id', userId).first()
-    if (!user) throw new E_ACCESS_CONTROL_USER_NOT_FOUND()
+    await this.#requireExistingUser(trx, userId)
     if (await this.#read(trx, scopeId, userId)) throw new E_ACCESS_CONTROL_ALREADY_MEMBER()
+    await this.#requireScopeReadyForAdmission(trx, scopeId)
     const membership = await this.#insert(trx, { scopeId, userId, role })
     await this.#notifyMembershipChanged(
       { type: 'membership.granted', scopeId, userId, role: role as Role },
@@ -959,7 +1008,7 @@ export class MembershipService<Role extends string = string> {
   }
 
   /**
-   * Called by the kit's deleting hook: refuses an active owner, else removes every membership.
+   * Called by the kit's deleting hook: refuses an owner, else removes every membership.
    *
    * @example
    * ```ts
@@ -975,10 +1024,7 @@ export class MembershipService<Role extends string = string> {
       scopeIds: memberships.map((membership) => membership.scopeId),
     })
     const ownerRole = this.#access.ownerRole
-    if (
-      ownerRole !== undefined &&
-      memberships.some((m) => m.role === ownerRole && m.status === 'active')
-    )
+    if (memberships.some((membership) => holdsOwnership(ownerRole, membership)))
       throw new E_ACCESS_CONTROL_LAST_OWNER()
     await trx.from(this.#table).where('user_id', userId).delete()
     for (const membership of memberships)

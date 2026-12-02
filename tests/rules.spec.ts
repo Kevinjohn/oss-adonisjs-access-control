@@ -339,9 +339,9 @@ test.group('rules: canAssign (spec 3.2)', () => {
 test.group('rules: canAdministerIdentity (spec 3.4)', () => {
   const roles = (entries: Array<[number | string, string]>) => new Map(entries)
 
-  test('an empty target map is false, even for self', ({ assert }) => {
+  test('an empty target map allows self-administration only', ({ assert }) => {
     assert.isFalse(withOwner.canAdministerIdentity(roles([[1, 'owner']]), roles([]), false))
-    assert.isFalse(withOwner.canAdministerIdentity(roles([[1, 'owner']]), roles([]), true))
+    assert.isTrue(withOwner.canAdministerIdentity(roles([]), roles([]), true))
   })
 
   test('self with a non-empty target map is true', ({ assert }) => {

@@ -102,8 +102,8 @@ onInvitationAccepted: withInvitationEvidence(kitCallbacks.onInvitationAccepted)
 
 `onAccountDeletingTransaction` removes every membership of the account inside the kit's deletion
 transaction, emitting `membership.removed` with `reason: 'account_deleted'` for each, so the
-foreign key lets the account row go afterwards. An account that is still the active owner of a
-scope is refused with `E_ACCESS_CONTROL_LAST_OWNER`: transfer ownership first. Pass an existing
+foreign key lets the account row go afterwards. Account deletion fails with `E_ACCESS_CONTROL_LAST_OWNER` while an account holds a scope's
+owner role, including while suspended. Transfer ownership first. Pass an existing
 `onAccountDeletingTransaction` callback in `accessControlKitCallbacks({ onAccountDeletingTransaction })`
 to chain it in the same transaction after memberships are removed.
 

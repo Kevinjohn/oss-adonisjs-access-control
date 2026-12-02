@@ -2,6 +2,7 @@
 import { Bouncer } from '@adonisjs/bouncer'
 import type { BouncerAbility } from '@adonisjs/bouncer/types'
 import type { AccessControl } from './define.ts'
+import { classifyMembership } from './membership_state.ts'
 
 import type { AbilityMap, AbilitySubject, MembershipResolver } from './ability_types.ts'
 
@@ -11,15 +12,15 @@ import type { AbilityMap, AbilitySubject, MembershipResolver } from './ability_t
  * are denied by Bouncer itself (`allowGuest: false`).
  */
 export function createAbilities<P>(
-  access: AccessControl<any, any>,
+  access: Pick<AccessControl, 'can' | 'permissionKeys' | 'roles'>,
   resolve: MembershipResolver
 ): AbilityMap<P> {
   const map: Record<string, BouncerAbility<AbilitySubject>> = {}
   for (const key of access.permissionKeys as string[]) {
     map[key] = Bouncer.ability((user: AbilitySubject) => {
-      const membership = resolve()
-      if (!membership) return false
-      if (membership.status !== 'active') return false
+      const state = classifyMembership(access.roles, resolve())
+      if (state.kind !== 'active') return false
+      const { membership } = state
       if (String(membership.userId) !== String(user.id)) return false
       return access.can(membership.role, key)
     })

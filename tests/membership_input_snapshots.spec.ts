@@ -87,6 +87,8 @@ test('acceptInvitation captures the recipient before its first parent lookup', a
     const scopeId = await f.createScope()
     const original = await f.createUser()
     const replacement = await f.createUser()
+    await f.memberships.createFirstMember({ scopeId, userId: await f.createUser() })
+    f.changes.length = 0
     await f.runner.transaction(f.db, async (trx) => {
       const input = { scopeId, userId: original, role: 'editor', invitationId: 55, trx }
       const pending = f.memberships.acceptInvitation(input)

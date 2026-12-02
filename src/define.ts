@@ -222,7 +222,7 @@ export class AccessControl<
   }
 
   /**
-   * The client membership summary; its role may be a historical string outside this configuration.
+   * The client membership summary for an active membership with a configured role.
    *
    * @example
    * ```ts

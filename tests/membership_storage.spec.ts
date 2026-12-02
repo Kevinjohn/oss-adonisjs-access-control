@@ -5,6 +5,7 @@ import { defineConfig, errors } from '../index.ts'
 import { accessControlKitCallbacks } from '../src/account_kit/main.ts'
 import { createKitRunner } from '../src/kit_transaction.ts'
 import { bootTestApp } from './helpers/app.ts'
+import { codeOf, membershipFixture } from './helpers/fixture.ts'
 
 test('app-owned membership rows reject invalid status and required timestamps, including Account Kit export', async ({
   assert,
@@ -85,5 +86,32 @@ test('app-owned membership rows reject invalid status and required timestamps, i
   } finally {
     await db.connection().schema.dropTableIfExists(tableName)
     await fixture.close()
+  }
+})
+
+test('the published migration rejects invalid and differently cased stored statuses', async ({
+  assert,
+}) => {
+  const f = await membershipFixture()
+  try {
+    const scopeId = await f.createScope()
+    const userId = await f.createUser('Wanda Maximoff')
+    await f.memberships.createFirstMember({ scopeId, userId })
+    const row = f.db.from(f.names.memberships).where({ scope_id: scopeId, user_id: userId })
+    const violation = {
+      sqlite: 'SQLITE_CONSTRAINT_CHECK',
+      pg: '23514',
+      mysql: 'ER_CHECK_CONSTRAINT_VIOLATED',
+    }[f.engine]
+    for (const status of ['retired', 'ACTIVE', 'suspended ']) {
+      assert.equal(await codeOf(row.clone().update({ status })), violation, status)
+    }
+    const unchanged = await row.clone().first()
+    assert.equal(unchanged.status, 'active')
+    await row.clone().update({ status: 'suspended' })
+    const suspended = await row.first()
+    assert.equal(suspended.status, 'suspended')
+  } finally {
+    await f.cleanup()
   }
 })

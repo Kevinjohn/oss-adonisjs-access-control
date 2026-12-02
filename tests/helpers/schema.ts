@@ -55,17 +55,21 @@ const stubPath = new URL(
   '../../stubs/make/migration/access_control_create_memberships.stub',
   import.meta.url
 )
+const legacyStubPath = new URL('../fixtures/migrations/legacy_memberships.stub', import.meta.url)
 
 /** Renders the migration stub the way `configure` will, for a given set of names and key types. */
-export async function renderMembershipsStub(input: {
-  membershipsTable: string
-  usersTable: string
-  userKeyType: KeyType
-  scopeTable: string
-  scopeKeyType: KeyType
-}): Promise<string> {
+export async function renderMembershipsStub(
+  input: {
+    membershipsTable: string
+    usersTable: string
+    userKeyType: KeyType
+    scopeTable: string
+    scopeKeyType: KeyType
+  },
+  source = stubPath
+): Promise<string> {
   const data: Record<string, string> = { ...buildMembershipMigrationSchema(input) }
-  const stub = await readFile(stubPath, 'utf8')
+  const stub = await readFile(source, 'utf8')
   return stub
     .replace(/^\{\{\{ exports\(.*\) \}\}\}\n\n/, '')
     .replace(/\{\{\{\s*(\w+)\s*\}\}\}|\{\{\s*(\w+)\s*\}\}/g, (_, raw, escaped) => {
@@ -79,7 +83,8 @@ export async function renderMembershipsStub(input: {
 export async function runMembershipsMigration(
   db: Database,
   input: Parameters<typeof renderMembershipsStub>[0],
-  direction: 'up' | 'down' = 'up'
+  direction: 'up' | 'down' = 'up',
+  source = stubPath
 ): Promise<void> {
   // Under the repository so the migration resolves `@adonisjs/lucid` from node_modules.
   const tmp = fileURLToPath(new URL('../../tmp/', import.meta.url))
@@ -87,7 +92,7 @@ export async function runMembershipsMigration(
   const directory = await mkdtemp(join(tmp, 'migration_'))
   const file = join(directory, `${randomUUID()}.ts`)
   try {
-    await writeFile(file, await renderMembershipsStub(input))
+    await writeFile(file, await renderMembershipsStub(input, source))
     const module = (await import(`file://${file}`)) as {
       default: new (db: unknown, file: string, dryRun: boolean) => BaseSchema
     }
@@ -104,18 +109,23 @@ export async function createSchema(
   db: Database,
   names: SchemaNames,
   keyTypes: { users: KeyType; scope: KeyType },
-  options: { caseInsensitiveKeys?: boolean } = {}
+  options: { caseInsensitiveKeys?: boolean; legacyMemberships?: boolean } = {}
 ): Promise<void> {
   await createLockRow(db)
   await createParentTable(db, names.users, keyTypes.users, options)
   await createParentTable(db, names.scope, keyTypes.scope, options)
-  await runMembershipsMigration(db, {
-    membershipsTable: names.memberships,
-    usersTable: names.users,
-    userKeyType: keyTypes.users,
-    scopeTable: names.scope,
-    scopeKeyType: keyTypes.scope,
-  })
+  await runMembershipsMigration(
+    db,
+    {
+      membershipsTable: names.memberships,
+      usersTable: names.users,
+      userKeyType: keyTypes.users,
+      scopeTable: names.scope,
+      scopeKeyType: keyTypes.scope,
+    },
+    'up',
+    options.legacyMemberships ? legacyStubPath : stubPath
+  )
 }
 
 /** Drops the fixture's tables, children first. The lock table stays for the next fixture. */

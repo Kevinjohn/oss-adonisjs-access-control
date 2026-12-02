@@ -68,9 +68,12 @@ export async function membershipFixture(options: FixtureOptions = {}) {
   const runner: KitRunner = createKitRunner(database.db)
   config.attach(database.db, runner)
 
-  async function createRow(table: string, keyType: KeyType): Promise<number | string> {
+  async function createRow(
+    table: string,
+    keyType: KeyType,
+    name = `row ${counter + 1}`
+  ): Promise<number | string> {
     counter += 1
-    const name = `row ${counter}`
     if (keyType === 'integer') {
       // PostgreSQL returns `[{ id }]` for `returning`; SQLite and MySQL return `[id]`.
       const [inserted] = await database.db.table(table).returning('id').insert({ name })
@@ -91,7 +94,7 @@ export async function membershipFixture(options: FixtureOptions = {}) {
     memberships: config.memberships,
     changes,
     runner,
-    createUser: (): Promise<UserKey> => createRow(names.users, userKeyType),
+    createUser: (name?: string): Promise<UserKey> => createRow(names.users, userKeyType, name),
     createScope: (): Promise<ScopeKey> => createRow(names.scope, scopeKeyType),
     /** Every membership row of a scope, raw, by id. */
     rows: (scopeId: ScopeKey) =>

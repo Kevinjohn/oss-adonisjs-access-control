@@ -63,19 +63,19 @@ permission value is invalid, or when a required key is missing. Boot never reads
 ## Deployment contract
 
 Roles are stored by name in the memberships table and in pending Account Kit invitations. A stored
-role that is no longer in the tuple is unknown: every check denies it, the scope middleware refuses
-the request and the Bouncer abilities return false. Renaming or removing a role, or changing
+role that is no longer in the tuple grants no permissions. The scope middleware refuses the
+request and the Bouncer abilities return false. Renaming or removing a role, or changing
 `ownerRole`, therefore needs a data migration deployed with the configuration change; the
 [changing roles guide](changing-roles.md) gives the steps and the doctor command that verifies
 them.
 
-For an active membership with a historical role, `buildClientMembership` still returns that stored role
-as a string. Its `permissions` and `assignableRoles` arrays are empty. Consumers should handle a
-role outside the current configured tuple while the data migration is pending.
+`buildClientMembership` returns `null` for a historical role. An active owner may use
+`changeRole`, `setStatus` or `remove` to migrate, suspend or remove a member with a historical
+role. Migrate the role before reactivating the membership or transferring ownership to it.
 
-The membership change callback can also receive historical role strings in `membership.left` and
-`membership.removed` records. Treat those roles as raw stored values. Records for newly
-validated role assignments remain typed to the configured role tuple.
+The membership change callback can receive historical role strings in `membership.left`,
+`membership.removed` and the `from` value of `membership.role_changed`. Newly assigned
+roles remain typed to the configured role tuple.
 
 ## Types
 

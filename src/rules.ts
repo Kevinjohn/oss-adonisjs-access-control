@@ -57,6 +57,14 @@ export function decideManagement(
   return { allowed: true }
 }
 
+/** An active owner with manage permission can migrate, suspend or remove a historical role. */
+export function decideHistoricalRoleManagement(
+  ownerRole: string | undefined,
+  actorRole: string
+): RuleResult {
+  return ownerRole === actorRole ? { allowed: true } : deny('UNKNOWN_ROLE')
+}
+
 /** Assignment (3.2): `decideManagement` first, then the next role's own rows. */
 export function decideAssignment(
   matrix: RoleMatrix,
@@ -82,8 +90,8 @@ export function canAdministerIdentity(
   targetRoles: ReadonlyMap<ScopeKey, string>,
   isSelf: boolean
 ): boolean {
-  if (targetRoles.size === 0) return false
   if (isSelf) return true
+  if (targetRoles.size === 0) return false
   for (const [scope, targetRole] of targetRoles) {
     const actorRole = actorRoles.get(scope)
     if (actorRole === undefined) return false

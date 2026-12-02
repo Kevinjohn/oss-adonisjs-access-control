@@ -123,6 +123,9 @@ GitHub-visible text. Review complete outgoing content before publication.
 
 ## Deviations
 
+- Issue #214 refreshes the initial membership migration before public launch to add a status
+  constraint. The new checksum covers the template used for fresh migrations.
+
 - Issues #140–143 extend the original section 1 contract with a pre-creation service diagnostic,
   optional Assembler peer, additive public entry points, and configure paths resolved through
   the host application. The existing import paths, exact Account Kit peer, event type keys and
