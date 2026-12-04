@@ -146,6 +146,40 @@ test.group('memberships: locked reads see later commits (spec 4.2)', (group) => 
     )
   }).skip(testEngine !== 'mysql', 'Only MySQL keeps the older snapshot')
 
+  test('assertCanAdministerIdentity: a target membership committed after the snapshot is a CONFLICT', async ({
+    assert,
+  }) => {
+    const { s, o } = await scopeWithOwner()
+    const t = await f.createUser()
+    await f.memberships.add({ actor: actor(o), scopeId: s, userId: t, role: 'viewer' })
+    const elsewhere = await f.createScope()
+    const stale = await snapshotTransaction(s, o)
+    await f.memberships.createFirstMember({ scopeId: elsewhere, userId: t })
+    assert.equal(
+      await codeOf(
+        f.memberships.assertCanAdministerIdentity({ actorId: o, targetId: t, trx: stale })
+      ),
+      'E_ACCESS_CONTROL_CONFLICT'
+    )
+  }).skip(testEngine !== 'mysql', 'Only MySQL keeps the older snapshot')
+
+  test('assertCanAdministerIdentity reads an actor suspension another transaction committed', async ({
+    assert,
+  }) => {
+    const { s, o } = await scopeWithOwner()
+    const [a, t] = await Promise.all([f.createUser(), f.createUser()])
+    await f.memberships.add({ actor: actor(o), scopeId: s, userId: a, role: 'admin' })
+    await f.memberships.add({ actor: actor(o), scopeId: s, userId: t, role: 'viewer' })
+    const stale = await snapshotTransaction(s, o)
+    await f.memberships.setStatus({ actor: actor(o), scopeId: s, userId: a, status: 'suspended' })
+    assert.equal(
+      await codeOf(
+        f.memberships.assertCanAdministerIdentity({ actorId: a, targetId: t, trx: stale })
+      ),
+      'E_ACCESS_CONTROL_FORBIDDEN'
+    )
+  }).skip(!locksRows, 'Row-locking engines')
+
   test('prepareAccountDeletion reads ownership another transaction committed', async ({
     assert,
   }) => {

@@ -66,7 +66,8 @@ refusal for every actor-authorised operation.
 - `listForScope` requires `members:list`, pages by `created_at` then `id` with an opaque cursor,
   and accepts a `limit` from 1 to 100 (default 25). Authorization and page retrieval share one
   transaction.
-  Membership timestamps use millisecond precision. A cursor with an unreadable timestamp
+  Membership timestamps use millisecond precision. On SQLite, rows page by instant whether
+  `created_at` stores `yyyy-MM-dd HH:mm:ss` or ISO 8601. A cursor with an unreadable timestamp
   returns `E_ACCESS_CONTROL_INVALID_INPUT`. Each page returns `{ items, nextCursor }`.
   Use `nextCursor` as the next call's `cursor`. It is `null` on the last or an empty page, where
   an empty page has `items: []`.
@@ -96,7 +97,7 @@ the `membership.removed` events and is not authorised.
 | `acceptInvitation`            | Creates the membership an accepted Account Kit invitation grants, inside the kit's transaction. The [Account Kit guide](account-kit.md) wires it.                                                                                             |
 | `grant`                       | Creates a membership the application has authorised itself (admission, eligibility), inside the application's kit transaction. Takes no actor and no invitation; refuses the owner role, a missing user or scope, and an existing membership. |
 | `identityRoles`               | Loads the actor's active memberships and all of the target's, under locks, for `canAdministerIdentity`. A membership set that changed since the first read is `CONFLICT`; retry the transaction.                                              |
-| `assertCanAdministerIdentity` | Throws `FORBIDDEN` unless the actor may administer the target across every scope.                                                                                                                                                             |
+| `assertCanAdministerIdentity` | Throws `FORBIDDEN` unless the actor may administer the target across every scope. Locks only the target's scopes.                                                                                                                             |
 | `prepareAccountDeletion`      | Removes every membership of a user inside the kit's deletion transaction; refuses an owner with `LAST_OWNER`, even when suspended. A scope deleted since the first read is `CONFLICT`; retry.                                                 |
 | `removeAllForScope`           | Removes every membership and pending Account Kit invitation of a scope inside your scope-deletion transaction, just before you delete the scope row. A member set that changed since the first read is `CONFLICT`; retry the transaction.     |
 | `exportFor`                   | The user's memberships with ISO timestamps, for the kit's data export.                                                                                                                                                                        |

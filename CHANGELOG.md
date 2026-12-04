@@ -25,6 +25,14 @@
   key no longer admits the old team's invitees, and an address's other invitations no longer fail
   with the deleted scope. Account Kit sends no `invitation.revoked` notification for them.
 
+- On SQLite, member paging orders `created_at` by instant whatever text format a row stores.
+
+- Account deletion verifies the kit transaction on the `sqlite3` driver too, not only on
+  `better-sqlite3`.
+
+- `assertCanAdministerIdentity` locks only the target's scopes, so it no longer waits on the
+  actor's other teams.
+
 ## 0.9.1 - 2026-12-02
 
 - Require Account Kit `0.16.0` exactly. Integration tests use Account Admission `0.8.0` with

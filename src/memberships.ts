@@ -34,7 +34,13 @@ import {
 } from './locks.ts'
 import type { ScopeAccess } from './locks.ts'
 import { createInvalidCursorError, decodeCursor, encodeCursor } from './pagination.ts'
-import { classifyMembership, holdsOwnership, isMembershipStatus } from './membership_state.ts'
+import { isSqlite, sqliteCreatedAtInstant, toSqliteInstant } from './sqlite_instants.ts'
+import {
+  classifyMembership,
+  holdsOwnership,
+  isMembershipStatus,
+  membershipStatuses,
+} from './membership_state.ts'
 import { decideHistoricalRoleManagement } from './rules.ts'
 import type {
   Membership,
@@ -86,6 +92,15 @@ function allow(result: RuleResult): void {
 
 const membershipsChangedMessage =
   'access-control: memberships changed while their scopes were locked; retry'
+
+/** Roles by scope in scope-key order, keeping the first row for a scope. */
+function indexRolesByScope(memberships: Membership[]): Map<ScopeKey, string> {
+  const roles = new Map<ScopeKey, string>()
+  // Preserve the first row for a scope, even if an app-owned table lacks the unique pair.
+  for (const membership of memberships)
+    if (!roles.has(membership.scopeId)) roles.set(membership.scopeId, membership.role)
+  return new Map(sortUniqueKeys(roles.keys()).map((scopeId) => [scopeId, roles.get(scopeId)!]))
+}
 
 /**
  * Memberships of users in scopes. Ordinary operations take an `actor` and apply the rules of
@@ -197,12 +212,22 @@ export class MembershipService<Role extends string = string> {
     return client.from(this.#table).where({ scope_id: scopeId, user_id: userId })
   }
 
+  /** `created_at` to order and compare by: by instant on SQLite (see `sqliteCreatedAtInstant`). */
+  #createdAtColumn(client: QueryClientContract) {
+    return isSqlite(client) ? client.raw(sqliteCreatedAtInstant) : 'created_at'
+  }
+
+  /** A cursor timestamp spelled for comparing with `#createdAtColumn`. */
+  #createdAtValue(client: QueryClientContract, at: DateTime): string {
+    return isSqlite(client) ? toSqliteInstant(at) : this.#runner.sqlTimestamp(client, at)
+  }
+
   #userMembershipsQuery(client: QueryClientContract, userId: UserKey) {
     return client
       .from(this.#table)
       .where('user_id', userId)
       .orderBy([
-        { column: 'created_at', order: 'asc' },
+        { column: this.#createdAtColumn(client), order: 'asc' },
         { column: 'id', order: 'asc' },
       ])
   }
@@ -566,30 +591,33 @@ export class MembershipService<Role extends string = string> {
       if (!actor || actor.status !== 'active' || !this.#access.can(actor.role, 'members:list'))
         throw new E_ACCESS_CONTROL_FORBIDDEN()
       const query = trx.from(this.#table).where('scope_id', scopeId)
+      const createdAt = this.#createdAtColumn(trx)
+      // On SQLite the cursor carries the text the comparison reads: `strftime` rounds digits past
+      // the millisecond, so a cursor read back from the row could sort before the row itself.
+      if (isSqlite(trx))
+        query.select('*', trx.raw(`${sqliteCreatedAtInstant} as created_at_instant`))
       if (cursor) {
         const timestamp = this.#runner.readTimestamp(cursor.createdAt)
         if (!timestamp?.isValid) throw createInvalidCursorError()
-        const after = this.#runner.sqlTimestamp(trx, timestamp)
+        const after = this.#createdAtValue(trx, timestamp)
         query.where((sub) => {
           sub
-            .where('created_at', '>', after)
-            .orWhere((same) => same.where('created_at', after).where('id', '>', cursor.id))
+            .where(createdAt, '>', after)
+            .orWhere((same) => same.where(createdAt, after).where('id', '>', cursor.id))
         })
       }
       const rows = (await query
         .orderBy([
-          { column: 'created_at', order: 'asc' },
+          { column: createdAt, order: 'asc' },
           { column: 'id', order: 'asc' },
         ])
-        .limit(limit + 1)) as Row[]
+        .limit(limit + 1)) as Array<Row & { created_at_instant?: string | null }>
       const items = rows.slice(0, limit).map((row) => this.#toMembership(row))
       const last = rows.length > limit ? rows[limit - 1] : null
-      return {
-        items,
-        nextCursor: last
-          ? encodeCursor(this.#runner.readTimestamp(last.created_at)!.toUTC().toISO()!, last.id)
-          : null,
-      }
+      if (!last) return { items, nextCursor: null }
+      const lastCreatedAt =
+        last.created_at_instant ?? this.#runner.readTimestamp(last.created_at)!.toUTC().toISO()!
+      return { items, nextCursor: encodeCursor(lastCreatedAt, last.id) }
     })
   }
 
@@ -724,7 +752,9 @@ export class MembershipService<Role extends string = string> {
     const normalizedActor = this.#requireUserKey(input.actor.id, 'actor.id')
     const status = input.status
     if (!isMembershipStatus(status))
-      throw new E_ACCESS_CONTROL_INVALID_INPUT('access-control: status must be active or suspended')
+      throw new E_ACCESS_CONTROL_INVALID_INPUT(
+        `access-control: status must be ${membershipStatuses.join(' or ')}`
+      )
     return this.#run(input.trx, async (trx) => {
       const {
         scopeId,
@@ -1058,15 +1088,6 @@ export class MembershipService<Role extends string = string> {
       // The user locks freeze both sets, but a caller's older MySQL snapshot can predate them.
       if (!haveSameKeys(lockedScopeIds, scopeIdsOf(actorMemberships, targetMemberships)))
         throw new E_ACCESS_CONTROL_CONFLICT(membershipsChangedMessage)
-      const indexRolesByScope = (memberships: Membership[]) => {
-        const roles = new Map<ScopeKey, string>()
-        // Preserve the first row for a scope, even if an app-owned table lacks the unique pair.
-        for (const membership of memberships)
-          if (!roles.has(membership.scopeId)) roles.set(membership.scopeId, membership.role)
-        return new Map(
-          sortUniqueKeys(roles.keys()).map((scopeId) => [scopeId, roles.get(scopeId)!])
-        )
-      }
       return {
         actorRoles: indexRolesByScope(
           actorMemberships.filter((membership) => membership.status === 'active')
@@ -1077,7 +1098,49 @@ export class MembershipService<Role extends string = string> {
   }
 
   /**
-   * Trusted: `identityRoles` then the identity predicate; false is `FORBIDDEN`.
+   * The roles the identity predicate reads, under the locks of 4.2: every membership of the target
+   * and the actor's active memberships in the target's scopes. Locks both users, then only the
+   * target's scopes. Throws `E_ACCESS_CONTROL_CONFLICT` when the target's memberships read before
+   * the scope locks differ from those read after.
+   */
+  async #readTargetScopeRoles(
+    trx: Trx,
+    actorId: UserKey,
+    targetId: UserKey
+  ): Promise<IdentityRoles> {
+    await lockUsers(this.#runner, trx, {
+      usersTable: this.#usersTable,
+      userIds: [actorId, targetId],
+    })
+    const targetBefore = await this.#readAll(trx, targetId)
+    const scopeIds = targetBefore.map((membership) => membership.scopeId)
+    await this.#lockReadScopes(trx, scopeIds)
+    const targetMemberships = await this.#readAllCurrent(trx, targetId)
+    const currentScopeIds = targetMemberships.map((membership) => membership.scopeId)
+    // The user lock freezes the target's set, but a caller's older MySQL snapshot can predate it.
+    if (!haveSameKeys(scopeIds, currentScopeIds))
+      throw new E_ACCESS_CONTROL_CONFLICT(membershipsChangedMessage)
+    const actorRows =
+      scopeIds.length === 0
+        ? []
+        : ((await currentRead(
+            trx,
+            this.#userMembershipsQuery(trx, actorId).whereIn('scope_id', sortUniqueKeys(scopeIds))
+          )) as Row[])
+    return {
+      actorRoles: indexRolesByScope(
+        actorRows
+          .map((row) => this.#toMembership(row))
+          .filter((membership) => membership.status === 'active')
+      ),
+      targetRoles: indexRolesByScope(targetMemberships),
+    }
+  }
+
+  /**
+   * Trusted: the identity predicate over the target's scopes; false is `FORBIDDEN`. Locks both
+   * users and only the target's scopes, which are all the predicate reads; see `identityRoles` for
+   * the maps.
    *
    * @throws {AggregateError} When work and cleanup both fail, or multiple cleanup steps fail in a package-owned transaction.
    *
@@ -1096,7 +1159,7 @@ export class MembershipService<Role extends string = string> {
         trx,
         this.#requireUserKey(input.targetId, 'targetId')
       )
-      const { actorRoles, targetRoles } = await this.identityRoles({ actorId, targetId, trx })
+      const { actorRoles, targetRoles } = await this.#readTargetScopeRoles(trx, actorId, targetId)
       if (!this.#access.canAdministerIdentity(actorRoles, targetRoles, actorId === targetId))
         throw new E_ACCESS_CONTROL_FORBIDDEN()
     })
@@ -1114,9 +1177,10 @@ export class MembershipService<Role extends string = string> {
     const trx = this.#requireTrx(input.trx, 'prepareAccountDeletion')
     const userId = await this.#resolveStoredUserId(trx, this.#requireUserKey(input.userId))
     const before = await this.#readAll(trx, userId)
-    // An empty scope set skips lockRow, which verifies that Account Kit holds the SQLite writer lock.
-    if (before.length === 0 && trx.dialect.name === 'better-sqlite3')
-      await this.#runner.lockRow(trx, this.#usersTable, userId)
+    // An empty scope set locks no scope, so lock the user row instead, whatever the driver: on
+    // SQLite lockRow verifies Account Kit's writer lock where the kit checks one (`better-sqlite3`
+    // and `sqlite3`), and on PostgreSQL and MySQL the kit already holds this row.
+    if (before.length === 0) await this.#runner.lockRow(trx, this.#usersTable, userId)
     await this.#lockReadScopes(
       trx,
       before.map((membership) => membership.scopeId)

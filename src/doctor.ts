@@ -6,6 +6,7 @@ import type { QueryClientContract } from '@adonisjs/lucid/types/database'
 import { requireValidKey } from './keys.ts'
 import { readTimestamp } from './kit_transaction.ts'
 import { inspectMembershipConstraints } from './membership_constraints.ts'
+import { membershipStatuses } from './membership_state.ts'
 import { readPackageManifest } from './package_root.ts'
 import { resolveStoredParentId } from './stored_keys.ts'
 
@@ -127,7 +128,7 @@ async function inspectDatabase(
       await countMatchingRows(unknownRole)
     )
   )
-  const unknownStatus = buildExcludedValueQuery('m.status', ['active', 'suspended'])
+  const unknownStatus = buildExcludedValueQuery('m.status', [...membershipStatuses])
   checks.push(
     buildDoctorCheck(
       'unknown_status',
