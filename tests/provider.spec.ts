@@ -1,9 +1,12 @@
 import { test } from '@japa/runner'
 import { execFileSync } from 'node:child_process'
+import { randomBytes } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 import { AccessControl, defineAccessControl } from '../index.ts'
 import { bootTestApp } from './helpers/app.ts'
+import { createSchema, dropSchema } from './helpers/schema.ts'
 import { createKitRunner } from '../src/kit_transaction.ts'
+import { releaseAttachment } from '../src/define.ts'
 import { rejects } from 'node:assert/strict'
 import { InvalidArgumentsException, RuntimeException } from '@adonisjs/core/exceptions'
 
@@ -97,6 +100,52 @@ test.group('provider and service (spec 1.7, 5)', () => {
     } finally {
       await booted.close()
     }
+  })
+
+  test('shutdown releases the database, so the same config boots again on another database', async ({
+    assert,
+  }) => {
+    const suffix = randomBytes(4).toString('hex')
+    const names = { users: `users_${suffix}`, scope: `teams_${suffix}`, memberships: `m_${suffix}` }
+    const config = defineAccessControl({
+      roles: ['viewer', 'owner'],
+      ownerRole: 'owner',
+      users: { table: names.users, keyType: 'integer' },
+      scope: { table: names.scope, keyType: 'integer' },
+      membershipsTable: names.memberships,
+      permissions: {
+        members: { list: 'viewer', manage: 'owner' },
+        invitations: { manage: 'owner' },
+      },
+    })
+    const first = await bootTestApp({ accessControl: config })
+    const original = config.memberships
+    try {
+      const other = defineAccessControl(config.config).attach(first.db, createKitRunner(first.db))
+      releaseAttachment(config, other.memberships)
+      assert.isTrue(config.memberships === original, 'another service does not release it')
+    } finally {
+      await first.close()
+    }
+    const second = await bootTestApp({ accessControl: config })
+    try {
+      await createSchema(second.db, names, { users: 'integer', scope: 'integer' })
+      const [scope] = await second.db.table(names.scope).returning('id').insert({ name: 'team' })
+      const [user] = await second.db.table(names.users).returning('id').insert({ name: 'owner' })
+      const scopeId = Number(typeof scope === 'object' ? scope.id : scope)
+      const userId = Number(typeof user === 'object' ? user.id : user)
+      assert.notStrictEqual(config.memberships, original)
+      await config.memberships.createFirstMember({ scopeId, userId })
+      const rows = await second.db.from(names.memberships).where({ scope_id: scopeId })
+      assert.lengthOf(rows, 1)
+    } finally {
+      try {
+        await dropSchema(second.db, names)
+      } finally {
+        await second.close()
+      }
+    }
+    assert.throws(() => config.memberships, RuntimeException, /no database is attached/)
   })
 
   test('services/main resolves missing config through the registered binding', () => {

@@ -1,5 +1,6 @@
-import type { ChildProcess } from 'node:child_process'
+import { spawn, type ChildProcess } from 'node:child_process'
 import { readFile } from 'node:fs/promises'
+import { fileURLToPath } from 'node:url'
 
 /** Collect a child's stdout and stderr as it runs. */
 export async function outputOf(child: ChildProcess): Promise<{
@@ -67,4 +68,18 @@ export async function waitForPidFile(filePath: string, timeoutMs = 5000): Promis
     await new Promise((resolve) => setTimeout(resolve, 20))
   }
   throw new Error(`Timed out waiting for a complete process ID in ${filePath}`)
+}
+
+/** Run a TypeScript script in a child with `NODE_DEBUG` set; resolves with its exit and output. */
+export async function runWithNodeDebug(
+  script: URL,
+  args: string[],
+  sections: string
+): Promise<{ code: number | null; signal: NodeJS.Signals | null; text: string }> {
+  const child = spawn(
+    process.execPath,
+    ['--import=@poppinss/ts-exec', fileURLToPath(script), ...args],
+    { env: { ...process.env, NODE_DEBUG: sections }, stdio: ['ignore', 'pipe', 'pipe'] }
+  )
+  return collectExit(child, await outputOf(child))
 }

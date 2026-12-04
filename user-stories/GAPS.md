@@ -15,7 +15,7 @@ The [v0.6.0 changelog](../CHANGELOG.md#060---2026-11-30) and [callback options](
 
 ## Decision gap
 
-The specification’s [scope deletion contract](../docs/maintainers/design/spec-access-control.md#55-scope-deletion-support) defines membership cleanup before host scope deletion. The service deletes membership rows, while Account Kit retains pending invitations. Access Control’s actor-authorized revocation needs an active membership in the existing scope, so the host must handle invitations while the scope still exists. [US-ACCESS-25](US-ACCESS-25-delete-scope-memberships.md) records this ordering, and [US-ACCESS-10](US-ACCESS-10-accept-invitation.md) records the recovery boundary. The host chooses how to pause and drain invitation sends and resends through deletion and how to recover invitations left behind. [Membership cleanup](../src/memberships.ts), [invitation authorization](../src/account_kit_callbacks.ts).
+The specification’s [scope deletion contract](../docs/maintainers/design/spec-access-control.md#55-scope-deletion-support) defines membership and pending invitation cleanup before host scope deletion. The service deletes the scope's Account Kit invitation rows directly, so Account Kit emits no `invitation.revoked` notification for them. An invitation an operator or a non-member inviter issues for the scope during deletion can survive, and a scope created later with the same key honours it; [US-ACCESS-25](US-ACCESS-25-delete-scope-memberships.md) records this and [US-ACCESS-10](US-ACCESS-10-accept-invitation.md) records the recovery boundary. [Membership cleanup](../src/memberships.ts), [invitation rows](../src/kit_invitations.ts).
 
 ## Release behavior
 

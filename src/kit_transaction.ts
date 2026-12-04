@@ -18,6 +18,11 @@ export function createKitRunner(db: Database): KitRunner {
   const activeManagers = new WeakMap<Trx, TransactionManager>()
   return {
     source: 'account-kit',
+    /**
+     * Runs `callback` in a transaction from the kit runner for `database`.
+     *
+     * @throws {AggregateError} When work and cleanup both fail, or multiple cleanup steps fail in a transaction from the kit runner.
+     */
     transaction(database, callback) {
       const manager = database === db ? transactions : new TransactionManager(database)
       return manager.run(async (trx) => {

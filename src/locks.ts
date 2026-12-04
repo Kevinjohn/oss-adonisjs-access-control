@@ -4,7 +4,20 @@ import {
   E_ACCESS_CONTROL_NOT_A_MEMBER,
   E_ACCESS_CONTROL_SCOPE_NOT_FOUND,
 } from './errors.ts'
+import type { QueryClientContract } from '@adonisjs/lucid/types/database'
 import type { ScopeKey, TransactionRunner, Trx, UserKey } from './types.ts'
+
+/**
+ * A read made while the package holds its locks. On MySQL it becomes a shared locking read, which
+ * InnoDB answers from the latest committed rows even in a repeatable-read transaction the
+ * application started. Other dialects read as given.
+ */
+export function currentRead<Query extends { forShare(): Query }>(
+  client: QueryClientContract,
+  query: Query
+): Query {
+  return client.dialect.name === 'mysql' ? query.forShare() : query
+}
 
 /** Unique keys in code-unit order of `String(key)`, so integer keys sort as strings. */
 export function sortUniqueKeys<K extends ScopeKey | UserKey>(keys: Iterable<K>): K[] {
@@ -49,7 +62,7 @@ export async function lockScope(
   { scopeTable, scopeId, access }: { scopeTable: string; scopeId: ScopeKey; access: ScopeAccess }
 ): Promise<void> {
   await runner.lockRow(trx, scopeTable, scopeId)
-  const row = await trx.from(scopeTable).select('id').where('id', scopeId).first()
+  const row = await currentRead(trx, trx.from(scopeTable).select('id').where('id', scopeId)).first()
   if (row === undefined || row === null) throw new missingScopeErrors[access]()
 }
 
