@@ -547,7 +547,8 @@ So on MySQL the reads that decide a rule after the locks are shared locking read
 check of step 2, the actor and target membership reads, and the re-reads of `identityRoles` (5.3),
 `prepareAccountDeletion` (5.4) and `removeAllForScope` (5.5). `identityRoles` reads both users'
 memberships without locks, locks their scopes, re-reads them, and returns `CONFLICT` when the set
-of scopes changed. Three reads stay plain: the empty-scope check of `createFirstMember`, `grant`
+of scopes changed. `identityRoles` and `prepareAccountDeletion` also return `CONFLICT`, not
+`SCOPE_NOT_FOUND`, when a scope they read before the locks no longer exists. Three reads stay plain: the empty-scope check of `createFirstMember`, `grant`
 and `acceptInvitation`, the duplicate check before an insert (the unique `(scope_id, user_id)`
 index refuses a duplicate anyway) and the `listForScope` page. Under repeatable read a locking
 read of a missing row or an empty range also locks the index gap, and two transactions that hold
@@ -718,8 +719,8 @@ check only, not the gap between check and kit operation; this is documented.
 `memberships.prepareAccountDeletion({ userId, trx })`, called by the kit's deleting hook:
 
 1. The user row is already locked by the kit; read the user's memberships through `trx`.
-2. Lock those scope rows ascending. If there are no scope rows on SQLite, verify the writer
-   lock through the transaction runner.
+2. Lock those scope rows ascending; a scope deleted since step 1 is `CONFLICT`. If there are no
+   scope rows on SQLite, verify the writer lock through the transaction runner.
 3. Re-read the memberships through `trx` (on MySQL with shared locks, 4.2). If the user holds `O`
    in any scope, including while suspended, return `LAST_OWNER`.
 4. Otherwise delete every membership of the user, emitting `membership.removed` with
@@ -772,7 +773,7 @@ Invalid application configuration or a missing required transaction raises Adoni
 | `E_ACCESS_CONTROL_SCOPE_NOT_FOUND` | 404  | That team does not exist.                                                               | a trusted operation finds the scope row missing                                                                    |
 | `E_ACCESS_CONTROL_INVALID_INPUT`   | 422  | The request is not valid.                                                               | malformed keys, bad trusted-op input, transfer to a suspended member                                               |
 | `E_ACCESS_CONTROL_INVALID_CONFIG`  | 500  | The access-control configuration is not valid.                                          | invalid stored membership role, status or timestamp                                                                |
-| `E_ACCESS_CONTROL_CONFLICT`        | 409  | The team changed while it was being deleted. Try again.                                 | `removeAllForScope` or `identityRoles`: a member set changed between read and lock                                 |
+| `E_ACCESS_CONTROL_CONFLICT`        | 409  | The team changed while it was being deleted. Try again.                                 | `removeAllForScope`, `identityRoles` or `prepareAccountDeletion`: a member set changed between read and lock       |
 
 Elsewhere in this spec, codes are written without the `E_ACCESS_CONTROL_` prefix for brevity. The
 scope middleware's refusals use `FORBIDDEN`.

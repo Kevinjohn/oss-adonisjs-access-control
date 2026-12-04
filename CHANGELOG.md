@@ -3,9 +3,9 @@
 ## Unreleased
 
 - On MySQL, membership decisions read the latest committed rows even in a transaction the
-  application started with `db.transaction()`. In such a transaction `identityRoles` and
-  `assertCanAdministerIdentity` return `E_ACCESS_CONTROL_CONFLICT` when a membership changed after
-  its snapshot; retry the transaction.
+  application started with `db.transaction()`. In such a transaction `identityRoles`,
+  `assertCanAdministerIdentity` and `prepareAccountDeletion` return `E_ACCESS_CONTROL_CONFLICT`
+  when a membership or its scope changed after the snapshot; retry the transaction.
 
 - The `Trx` type and the memberships guide state the locks a caller transaction may hold: on
   PostgreSQL and MySQL, no scope row lock and no user row lock unless the operation names only

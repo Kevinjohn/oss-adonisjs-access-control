@@ -161,6 +161,55 @@ test.group('memberships: locked reads see later commits (spec 4.2)', (group) => 
     )
   }).skip(!locksRows, 'Row-locking engines')
 
+  test('add reads a user deleted after the snapshot as missing', async ({ assert }) => {
+    const { s, o } = await scopeWithOwner()
+    const u = await f.createUser()
+    const stale = await snapshotTransaction(s, o)
+    await f.db.from(f.names.users).where('id', u).delete()
+    assert.equal(
+      await codeOf(
+        f.memberships.add({ actor: actor(o), scopeId: s, userId: u, role: 'viewer', trx: stale })
+      ),
+      'E_ACCESS_CONTROL_USER_NOT_FOUND'
+    )
+  }).skip(!locksRows, 'Row-locking engines')
+
+  /** Deletes a scope, with its memberships, outside the stale transaction. */
+  async function deleteScope(scopeId: ScopeKey): Promise<void> {
+    await f.runner.transaction(f.db, async (client) => {
+      await f.memberships.removeAllForScope({ scopeId, trx: client })
+      await client.from(f.names.scope).where('id', scopeId).delete()
+    })
+  }
+
+  test('identityRoles: a scope deleted after the snapshot is a CONFLICT', async ({ assert }) => {
+    const { s, o } = await scopeWithOwner()
+    const t = await f.createUser()
+    const elsewhere = await f.createScope()
+    await f.memberships.createFirstMember({ scopeId: elsewhere, userId: t })
+    const stale = await snapshotTransaction(s, o)
+    await deleteScope(elsewhere)
+    assert.equal(
+      await codeOf(f.memberships.identityRoles({ actorId: o, targetId: t, trx: stale })),
+      'E_ACCESS_CONTROL_CONFLICT'
+    )
+  }).skip(testEngine !== 'mysql', 'Only MySQL keeps the older snapshot')
+
+  test('prepareAccountDeletion: a scope deleted after the snapshot is a CONFLICT', async ({
+    assert,
+  }) => {
+    const { s, o } = await scopeWithOwner()
+    const u = await f.createUser()
+    await f.memberships.add({ actor: actor(o), scopeId: s, userId: u, role: 'viewer' })
+    const stale = await snapshotTransaction(s, u)
+    await deleteScope(s)
+    await f.runner.lockRow(stale, f.names.users, u)
+    assert.equal(
+      await codeOf(f.memberships.prepareAccountDeletion({ userId: u, trx: stale })),
+      'E_ACCESS_CONTROL_CONFLICT'
+    )
+  }).skip(testEngine !== 'mysql', 'Only MySQL keeps the older snapshot')
+
   test('removeAllForScope: a member committed after the snapshot is a CONFLICT', async ({
     assert,
   }) => {

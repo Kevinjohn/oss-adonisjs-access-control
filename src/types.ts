@@ -36,7 +36,8 @@ export type { DoctorCheck, DoctorReport, DoctorInput } from './doctor_types.ts'
  * `TransactionManager.run`: required on SQLite, where it holds the shared writer lock, and
  * recommended on PostgreSQL and MySQL, where it runs MySQL at read committed. In a plain
  * `db.transaction()` on MySQL the package still reads the membership rows its rules decide on
- * with shared locks, which see the latest committed rows.
+ * with shared locks, which see the latest committed rows, except the empty-scope and duplicate
+ * checks: two first members of one scope can both succeed there (see the memberships guide).
  *
  * On PostgreSQL and MySQL, hold no scope row lock in it when you call an operation that locks
  * (every write, `listForScope`, `identityRoles`, `assertCanAdministerIdentity`), and no user row

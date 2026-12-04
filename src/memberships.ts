@@ -83,6 +83,9 @@ function allow(result: RuleResult): void {
   if (!result.allowed) throw new errors[result.code]()
 }
 
+const membershipsChangedMessage =
+  'access-control: memberships changed while their scopes were locked; retry'
+
 /**
  * Memberships of users in scopes. Ordinary operations take an `actor` and apply the rules of
  * section 3 under the locks of section 4.2; trusted operations take no actor and must not be
@@ -364,8 +367,25 @@ export class MembershipService<Role extends string = string> {
       )
   }
 
+  /**
+   * Locks the scopes of memberships read before the locks. A scope deleted since that read is
+   * `CONFLICT`, not `SCOPE_NOT_FOUND`: a caller's older MySQL snapshot can still list it.
+   */
+  async #lockReadScopes(trx: Trx, scopeIds: ScopeKey[]): Promise<void> {
+    try {
+      await lockScopes(this.#runner, trx, { scopeTable: this.#scopeTable, scopeIds })
+    } catch (error) {
+      if (error instanceof E_ACCESS_CONTROL_SCOPE_NOT_FOUND)
+        throw new E_ACCESS_CONTROL_CONFLICT(membershipsChangedMessage)
+      throw error
+    }
+  }
+
   async #requireExistingUser(trx: Trx, userId: UserKey): Promise<void> {
-    const user = await trx.from(this.#usersTable).select('id').where('id', userId).first()
+    const user = await currentRead(
+      trx,
+      trx.from(this.#usersTable).select('id').where('id', userId)
+    ).first()
     if (!user) throw new E_ACCESS_CONTROL_USER_NOT_FOUND()
   }
 
@@ -1008,18 +1028,13 @@ export class MembershipService<Role extends string = string> {
       const actorBefore = await this.#readAll(trx, actorId)
       const targetBefore = actorId === targetId ? actorBefore : await this.#readAll(trx, targetId)
       const lockedScopeIds = scopeIdsOf(actorBefore, targetBefore)
-      await lockScopes(this.#runner, trx, {
-        scopeTable: this.#scopeTable,
-        scopeIds: lockedScopeIds,
-      })
+      await this.#lockReadScopes(trx, lockedScopeIds)
       const actorMemberships = await this.#readAllCurrent(trx, actorId)
       const targetMemberships =
         actorId === targetId ? actorMemberships : await this.#readAllCurrent(trx, targetId)
       // The user locks freeze both sets, but a caller's older MySQL snapshot can predate them.
       if (!haveSameKeys(lockedScopeIds, scopeIdsOf(actorMemberships, targetMemberships)))
-        throw new E_ACCESS_CONTROL_CONFLICT(
-          'access-control: memberships changed while their scopes were locked; retry'
-        )
+        throw new E_ACCESS_CONTROL_CONFLICT(membershipsChangedMessage)
       const indexRolesByScope = (memberships: Membership[]) => {
         const roles = new Map<ScopeKey, string>()
         // Preserve the first row for a scope, even if an app-owned table lacks the unique pair.
@@ -1077,10 +1092,10 @@ export class MembershipService<Role extends string = string> {
     // An empty scope set skips lockRow, which verifies that Account Kit holds the SQLite writer lock.
     if (before.length === 0 && trx.dialect.name === 'better-sqlite3')
       await this.#runner.lockRow(trx, this.#usersTable, userId)
-    await lockScopes(this.#runner, trx, {
-      scopeTable: this.#scopeTable,
-      scopeIds: before.map((membership) => membership.scopeId),
-    })
+    await this.#lockReadScopes(
+      trx,
+      before.map((membership) => membership.scopeId)
+    )
     const memberships = await this.#readAllCurrent(trx, userId)
     const ownerRole = this.#access.ownerRole
     if (memberships.some((membership) => holdsOwnership(ownerRole, membership)))
