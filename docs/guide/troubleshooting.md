@@ -83,6 +83,10 @@ The scope middleware answers `E_ACCESS_CONTROL_FORBIDDEN` for each of these and 
   [stored membership rows](#stored-membership-rows).
 - The key is malformed for its key type, for example `abc` for an `integer` scope.
 
+To see which key refusal it is, start the application with `NODE_DEBUG=access-control:scope`. The
+middleware then writes one line to stderr for a missing scope key, a malformed scope or user key,
+or a stored role outside `roles`. The line names the cause, never the key or the membership.
+
 ## A member is refused by a Bouncer ability
 
 A generated ability returns false, and `bouncer.authorize` throws `E_AUTHORIZATION_FAILURE`, when:
@@ -130,13 +134,13 @@ the application passed through unchecked:
 
 ## Other refusals
 
-| Code                               | Cause                                                                                                                                         | Fix                                                                                          |
-| ---------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
-| `E_ACCESS_CONTROL_UNKNOWN_ROLE`    | A role was renamed or removed without a data migration, or an unvalidated role reached the service.                                           | Run the doctor and migrate stored names; validate roles against `roles`.                     |
-| `E_ACCESS_CONTROL_LAST_OWNER`      | An active owner tried to delete their account.                                                                                                | Transfer ownership first.                                                                    |
-| `E_ACCESS_CONTROL_CONFLICT`        | The member set changed while `removeAllForScope` was locking rows.                                                                            | Run the transaction again.                                                                   |
-| `E_ACCESS_CONTROL_SCOPE_NOT_EMPTY` | `createFirstMember` ran on a scope that already has members.                                                                                  | Call it only in the transaction that creates the scope.                                      |
-| An Account Kit invite is refused   | The invitation has no scope, the actor lacks `invitations:manage` or is not admitted, or the role ranks above the actor or is the owner role. | Send team invitations with a scope; see the [Account Kit guide](account-kit.md#invitations). |
+| Code                               | Cause                                                                                                                                         | Fix                                                                                                                                                                                |
+| ---------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `E_ACCESS_CONTROL_UNKNOWN_ROLE`    | A role was renamed or removed without a data migration, or an unvalidated role reached the service.                                           | Run the doctor and migrate stored names; validate roles against `roles`.                                                                                                           |
+| `E_ACCESS_CONTROL_LAST_OWNER`      | An active owner tried to delete their account.                                                                                                | Transfer ownership first.                                                                                                                                                          |
+| `E_ACCESS_CONTROL_CONFLICT`        | The member set changed while `removeAllForScope` was locking rows.                                                                            | Run the transaction again.                                                                                                                                                         |
+| `E_ACCESS_CONTROL_SCOPE_NOT_EMPTY` | `createFirstMember` ran on a scope that already has members.                                                                                  | Call it only in the transaction that creates the scope.                                                                                                                            |
+| An Account Kit invite is refused   | The invitation has no scope, the actor lacks `invitations:manage` or is not admitted, or the role ranks above the actor or is the owner role. | Send team invitations with a scope; see the [Account Kit guide](account-kit.md#invitations). `NODE_DEBUG=access-control:scope` logs an actor ID that does not fit `users.keyType`. |
 
 ## Node.js and database drivers
 

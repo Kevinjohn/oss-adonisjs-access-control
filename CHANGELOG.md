@@ -4,6 +4,9 @@
 
 - Generated abilities compare `uuid` user IDs without case, so an upper-case UUID subject
   matches its stored lower-case membership. `string` keys still compare exactly.
+- `NODE_DEBUG=access-control:scope` names why the scope middleware or an invitation callback
+  refused a key: a missing scope key, a malformed scope or user key, or a stored role outside
+  `roles`. Responses are unchanged, and the lines hold no keys or membership data.
 
 ## 0.9.1 - 2026-12-02
 
