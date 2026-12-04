@@ -3,9 +3,12 @@ import { dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { RuntimeException } from '@adonisjs/core/exceptions'
 import type { QueryClientContract } from '@adonisjs/lucid/types/database'
+import { E_ACCESS_CONTROL_INVALID_CONFIG, E_ACCESS_CONTROL_INVALID_INPUT } from './errors.ts'
 import { requireValidKey } from './keys.ts'
 import { readTimestamp } from './kit_transaction.ts'
 import { inspectMembershipConstraints } from './membership_constraints.ts'
+import { readMembershipKeys, readMembershipTimestamp } from './membership_rows.ts'
+import type { MembershipRowReader } from './membership_rows.ts'
 import { membershipStatuses } from './membership_state.ts'
 import { readPackageManifest } from './package_root.ts'
 import { resolveStoredParentId } from './stored_keys.ts'
@@ -13,14 +16,16 @@ import { resolveStoredParentId } from './stored_keys.ts'
 import type { DoctorCheck, DoctorInput, DoctorReport } from './doctor_types.ts'
 
 const sampleLimit = 20
-const timestampBatchSize = 1000
+const rowBatchSize = 1000
 
-/** Whether a stored timestamp is one the membership reads accept: present and readable. */
-function isReadableTimestamp(value: unknown): boolean {
+/** Whether `read` accepts the stored value, catching only the error class it reports with. */
+function isReadable(read: () => unknown, refusal: abstract new (...args: never[]) => Error) {
   try {
-    return readTimestamp(value)?.isValid === true
-  } catch {
-    return false
+    read()
+    return true
+  } catch (error) {
+    if (error instanceof refusal) return false
+    throw error
   }
 }
 const expectedColumns = ['id', 'scope_id', 'user_id', 'role', 'status', 'created_at', 'updated_at']
@@ -31,6 +36,19 @@ function buildDoctorCheck(name: string, ids: unknown[], findingCount = ids.lengt
     ok: findingCount === 0,
     count: findingCount,
     sampleIds: ids.slice(0, sampleLimit).map(String),
+  }
+}
+
+/** Counts rows one at a time and keeps the first ids as samples. */
+function createRowTally() {
+  const ids: unknown[] = []
+  let count = 0
+  return {
+    add(id: unknown) {
+      count++
+      if (ids.length < sampleLimit) ids.push(id)
+    },
+    toCheck: (name: string) => buildDoctorCheck(name, ids, count),
   }
 }
 
@@ -137,28 +155,37 @@ async function inspectDatabase(
     )
   )
 
-  // Reads refuse a NULL or unreadable timestamp. Values are read with the same reader as the
-  // membership service, in id order and in batches, because engines disagree on what a timestamp
-  // column may hold.
-  const invalidTimestampIds: unknown[] = []
-  let invalidTimestampCount = 0
+  // Reads refuse a NULL or unreadable timestamp and a stored key that is not a valid key of its
+  // type. Rows are read with the membership service's row reader, in id order and in batches,
+  // because engines disagree on what a timestamp column may hold.
+  const rowReader: MembershipRowReader = {
+    scopeKeyType: scopeConfig.keyType,
+    userKeyType: users.keyType,
+    readTimestamp,
+  }
+  const invalidTimestamp = createRowTally()
+  const invalidKey = createRowTally()
   let lastId: unknown
   for (;;) {
     const query = buildMembershipQuery()
-      .select('m.id', 'm.created_at', 'm.updated_at')
+      .select('m.id', 'm.scope_id', 'm.user_id', 'm.created_at', 'm.updated_at')
       .orderBy('m.id', 'asc')
-      .limit(timestampBatchSize)
+      .limit(rowBatchSize)
     if (lastId !== undefined) query.where('m.id', '>', lastId as string | number)
     const batch = await query
     for (const row of batch) {
-      if (isReadableTimestamp(row.created_at) && isReadableTimestamp(row.updated_at)) continue
-      invalidTimestampCount++
-      if (invalidTimestampIds.length < sampleLimit) invalidTimestampIds.push(row.id)
+      const readsTimestamps = isReadable(() => {
+        readMembershipTimestamp(rowReader, row.created_at, 'created_at')
+        readMembershipTimestamp(rowReader, row.updated_at, 'updated_at')
+      }, E_ACCESS_CONTROL_INVALID_CONFIG)
+      if (!readsTimestamps) invalidTimestamp.add(row.id)
+      if (!isReadable(() => readMembershipKeys(rowReader, row), E_ACCESS_CONTROL_INVALID_INPUT))
+        invalidKey.add(row.id)
     }
-    if (batch.length < timestampBatchSize) break
+    if (batch.length < rowBatchSize) break
     lastId = batch[batch.length - 1].id
   }
-  checks.push(buildDoctorCheck('invalid_timestamp', invalidTimestampIds, invalidTimestampCount))
+  checks.push(invalidTimestamp.toCheck('invalid_timestamp'), invalidKey.toCheck('invalid_key'))
 
   if (ownerRole !== undefined) {
     const queryOwnerCounts = (comparison: '=' | '>') =>

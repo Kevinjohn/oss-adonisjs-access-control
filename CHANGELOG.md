@@ -23,6 +23,10 @@
 - `assertCanAdministerIdentity` locks only the target's scopes, so it no longer waits on the
   actor's other teams.
 
+- Doctor: `invalid_key` counts memberships whose stored `scope_id` or `user_id` is not a valid key
+  of the configured key type; every read of such a row fails. The doctor can now exit 1 where it
+  exited 0.
+
 ## 0.9.1 - 2026-12-02
 
 - Require Account Kit `0.16.0` exactly. Integration tests use Account Admission `0.8.0` with

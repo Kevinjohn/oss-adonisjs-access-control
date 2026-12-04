@@ -89,6 +89,7 @@ test.group('access-control:doctor (spec 17.2)', (group) => {
         'unknown_role',
         'unknown_status',
         'invalid_timestamp',
+        'invalid_key',
         'scope_without_owner',
         'scope_with_many_owners',
         'orphan_scope',
@@ -448,6 +449,50 @@ test.group('access-control:doctor (spec 17.2)', (group) => {
       assert.equal(unscoped.checks.find((entry) => entry.name === 'invalid_timestamp')?.count, 3)
     } finally {
       await booted.db.connection().schema.dropTable(tableName)
+    }
+  })
+
+  test('rows whose stored keys the membership reads refuse are counted once under invalid_key', async ({
+    assert,
+  }) => {
+    // An empty string key has a parent row, so only the key check can find it.
+    const fixture = await bootTestApp({ keyTypes: { users: 'string', scope: 'string' } })
+    try {
+      const { db, names } = fixture
+      const fixtureAccess = await fixture.app.container.make('access_control.manager')
+      await db.table(names.scope).insert(['', 'kept'].map((id) => ({ id, name: 's' })))
+      await db.table(names.users).insert(['', 'ann'].map((id) => ({ id, name: 'u' })))
+      const now = sqlTimestamp(db, DateTime.utc())
+      const insert = async (scopeId: string, userId: string, role: string) =>
+        idOf(
+          await db.table(names.memberships).returning('id').insert({
+            scope_id: scopeId,
+            user_id: userId,
+            role,
+            status: 'active',
+            created_at: now,
+            updated_at: now,
+          })
+        )
+      const emptyScope = await insert('', 'ann', 'owner')
+      const bothEmpty = await insert('', '', 'editor')
+      await insert('kept', 'ann', 'owner')
+      const report = await runDoctor({ access: fixtureAccess, db })
+      assert.deepEqual(
+        report.checks.filter((entry) => !entry.ok),
+        [
+          {
+            name: 'invalid_key',
+            ok: false,
+            count: 2,
+            sampleIds: [String(emptyScope), String(bothEmpty)],
+          },
+        ]
+      )
+      const result = await runCommand(fixture)
+      assert.equal(result.exitCode, 1, result.logs.join('\n'))
+    } finally {
+      await fixture.close()
     }
   })
 

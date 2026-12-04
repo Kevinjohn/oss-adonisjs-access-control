@@ -1139,6 +1139,8 @@ Checks, each reported with a count and up to 20 sample ids (ids only, never name
 7. The membership table has a unique scope/user pair and separate restrictive foreign keys to
    the configured scope and user tables. These checks apply to the entire table when `--scope`
    is given. A missing structural guarantee reports a count of 1 and no sample ids.
+8. Memberships whose `scope_id` or `user_id` is not a valid key of the configured key type
+   (`invalid_key`), read with the membership service's row reader; each row counts once.
 
 Exit code `0` when clean, `1` when any check reports a finding, `2` when a check could not run. `--json`
 prints `{ checks: [{ name, ok, count, sampleIds }] }`. The doctor reads one transaction snapshot

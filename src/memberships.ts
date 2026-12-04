@@ -8,7 +8,6 @@ import {
   E_ACCESS_CONTROL_ALREADY_MEMBER,
   E_ACCESS_CONTROL_CONFLICT,
   E_ACCESS_CONTROL_FORBIDDEN,
-  E_ACCESS_CONTROL_INVALID_CONFIG,
   E_ACCESS_CONTROL_INVALID_INPUT,
   E_ACCESS_CONTROL_LAST_OWNER,
   E_ACCESS_CONTROL_NOT_A_MEMBER,
@@ -41,6 +40,8 @@ import {
   isMembershipStatus,
   membershipStatuses,
 } from './membership_state.ts'
+import { readMembershipRow } from './membership_rows.ts'
+import type { MembershipRow } from './membership_rows.ts'
 import { decideHistoricalRoleManagement } from './rules.ts'
 import type {
   Membership,
@@ -74,15 +75,7 @@ import type {
   MembershipExport,
 } from './membership_types.ts'
 
-interface Row {
-  id: number
-  scope_id: unknown
-  user_id: unknown
-  role: unknown
-  status: string
-  created_at: unknown
-  updated_at: unknown
-}
+type Row = MembershipRow
 
 type ScopeMembershipState = { kind: 'empty' } | { kind: 'populated' }
 
@@ -174,37 +167,13 @@ export class MembershipService<Role extends string = string> {
   }
 
   #toMembership(row: Row): Membership {
-    // Any stored string stays readable, so a renamed role can still be found and migrated.
-    if (typeof row.role !== 'string')
-      throw new E_ACCESS_CONTROL_INVALID_CONFIG(
-        'access-control: stored membership has an invalid role'
-      )
-    if (!isMembershipStatus(row.status))
-      throw new E_ACCESS_CONTROL_INVALID_CONFIG(
-        'access-control: stored membership has an unsupported status'
-      )
-    return {
-      scopeId: this.#requireScopeKey(row.scope_id),
-      userId: this.#requireUserKey(row.user_id),
-      role: row.role,
-      status: row.status,
-      createdAt: this.#readRequiredTimestamp(row.created_at, 'created_at'),
-      updatedAt: this.#readRequiredTimestamp(row.updated_at, 'updated_at'),
-    }
-  }
-
-  #readRequiredTimestamp(value: unknown, column: 'created_at' | 'updated_at') {
-    try {
-      const timestamp = this.#runner.readTimestamp(value)
-      if (timestamp?.isValid) return timestamp
-    } catch (cause) {
-      throw new E_ACCESS_CONTROL_INVALID_CONFIG(
-        `access-control: stored membership has an invalid ${column} timestamp`,
-        { cause }
-      )
-    }
-    throw new E_ACCESS_CONTROL_INVALID_CONFIG(
-      `access-control: stored membership has an invalid ${column} timestamp`
+    return readMembershipRow(
+      {
+        scopeKeyType: this.#access.config.scope.keyType,
+        userKeyType: this.#access.config.users.keyType,
+        readTimestamp: (value) => this.#runner.readTimestamp(value),
+      },
+      row
     )
   }
 
