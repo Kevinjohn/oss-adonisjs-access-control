@@ -187,6 +187,23 @@ test('--static plans a spec-only change exactly as the default does', ({ assert 
   )
 })
 
+test('a built-export spec runs the build and built exports, not quick:test', ({ assert }) => {
+  for (const path of ['tests/package_files.spec.ts', 'tests/package_exports.spec.ts']) {
+    const plan = planChangedChecks(changed(path))
+    assert.deepEqual(
+      Object.keys(ran(plan)),
+      ['format', 'lint', 'typecheck', 'build', 'built exports'],
+      path
+    )
+    assert.deepInclude(plan, { label: 'tests', skip: 'no test files changed' }, path)
+    assert.deepInclude(
+      planChangedChecks(changed(path), { static: true }),
+      { label: 'built exports', skip: '--static leaves out pnpm test:built-exports' },
+      path
+    )
+  }
+})
+
 test('counts executed tests from the Japa summary', ({ assert }) => {
   assert.equal(executedTests('\u001b[2mTests\u001b[22m  335 passed, 2 skipped (337)'), 335)
   assert.equal(executedTests('Tests  14 passed, 1 failed (15)'), 15)

@@ -48,6 +48,8 @@ const formatterInputs = [
 ]
 
 const isSpec = (path: string) => /^tests\/.+\.spec\.ts$/.test(path)
+// The `test:built-exports` specs define their tests only against the built package.
+const builtExportSpecs = ['tests/package_exports.spec.ts', 'tests/package_files.spec.ts']
 const isTypeScript = (path: string) => /\.[cm]?tsx?$/.test(path)
 const isEslintIgnored = (path: string) => /^(stubs|examples|tmp)\//.test(path)
 const isLintable = (path: string) =>
@@ -75,9 +77,11 @@ export function planChangedChecks(
   const paths = changes.map((change) => change.path)
   const present = changes.filter((change) => !change.deleted).map((change) => change.path)
   const formattable = present.filter((path) => path !== 'pnpm-lock.yaml')
-  const specs = present.filter(isSpec)
-  const suite = specs.length < changes.length
+  const specs = present.filter((path) => isSpec(path) && !builtExportSpecs.includes(path))
+  const builtExportSpecsChanged = paths.filter((path) => builtExportSpecs.includes(path)).length
+  const suite = specs.length + builtExportSpecsChanged < changes.length
   const packageChanged = paths.some((path) => !outsidePackage(path))
+  const builtPackageChecked = packageChanged || builtExportSpecsChanged > 0
   const formatAll = paths.some((path) => formatterInputs.some((input) => input.test(path)))
 
   const step = (
@@ -143,9 +147,9 @@ export function planChangedChecks(
               requiresTests: true,
             },
           ]),
-    suiteStep(packageChanged, 'no package source changed', 'build', ['pnpm', 'build']),
+    suiteStep(builtPackageChecked, 'no package source changed', 'build', ['pnpm', 'build']),
     suiteStep(
-      packageChanged,
+      builtPackageChecked,
       'no package source changed',
       'built exports',
       ['pnpm', 'test:built-exports'],
