@@ -14,18 +14,19 @@ reports a count and up to 20 sample ids, never names or emails. `--scope` limits
 one scope. When the database accepts an equivalent spelling of a string scope ID, the doctor
 uses the stored spelling, just as a membership lookup does. `--json` prints `{ "checks": [{ "name", "ok", "count", "sampleIds" }] }`.
 
-| Check                    | Finds                                                                                                                                          |
-| ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| `memberships_table`      | A missing table, or missing columns (listed in `sampleIds`).                                                                                   |
-| `unknown_role`           | Memberships whose role is null or not in `roles`.                                                                                              |
-| `unknown_status`         | Memberships whose status is null, or neither `active` nor `suspended`.                                                                         |
-| `invalid_timestamp`      | Memberships whose `created_at` or `updated_at` is null or unreadable.                                                                          |
-| `invalid_key`            | Memberships whose `scope_id` or `user_id` is not a valid key of the configured key type, such as `0` or an empty string. Each row counts once. |
-| `scope_without_owner`    | With `ownerRole` set: scopes that have members but no active owner.                                                                            |
-| `scope_with_many_owners` | With `ownerRole` set: scopes with more than one active owner.                                                                                  |
-| `orphan_scope`           | Memberships whose scope row is gone (possible only without the foreign keys).                                                                  |
-| `orphan_user`            | Memberships whose user row is gone.                                                                                                            |
-| `account_kit_version`    | The installed Account Kit version does not satisfy the peer range this package expects.                                                        |
+| Check                    | Finds                                                                                                                                                                   |
+| ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `memberships_table`      | A missing table, or missing columns (listed in `sampleIds`).                                                                                                            |
+| `unknown_role`           | Memberships whose role is null or not in `roles`.                                                                                                                       |
+| `unknown_status`         | Memberships whose status is null, or neither `active` nor `suspended`.                                                                                                  |
+| `invalid_timestamp`      | Memberships whose `created_at` or `updated_at` is null or unreadable.                                                                                                   |
+| `invalid_key`            | Memberships whose `scope_id` or `user_id` is not a valid key of the configured key type, such as `0` or an empty string. Each row counts once.                          |
+| `timestamp_format`       | On SQLite: memberships whose `created_at` is readable but stored as a number, or in a spelling SQLite's date functions do not read, so member paging cannot place them. |
+| `scope_without_owner`    | With `ownerRole` set: scopes that have members but no active owner.                                                                                                     |
+| `scope_with_many_owners` | With `ownerRole` set: scopes with more than one active owner.                                                                                                           |
+| `orphan_scope`           | Memberships whose scope row is gone (possible only without the foreign keys).                                                                                           |
+| `orphan_user`            | Memberships whose user row is gone.                                                                                                                                     |
+| `account_kit_version`    | The installed Account Kit version does not satisfy the peer range this package expects.                                                                                 |
 
 Exit code 0 when every check is clean, 1 when a check finds rows, 2 when a check could not run
 (for example a malformed `--scope`). The command writes nothing and takes no explicit row locks.

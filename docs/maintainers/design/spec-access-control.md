@@ -1141,6 +1141,8 @@ Checks, each reported with a count and up to 20 sample ids (ids only, never name
    is given. A missing structural guarantee reports a count of 1 and no sample ids.
 8. Memberships whose `scope_id` or `user_id` is not a valid key of the configured key type
    (`invalid_key`), read with the membership service's row reader; each row counts once.
+9. On SQLite: memberships whose readable `created_at` is not text, or that SQLite's date functions
+   cannot read, so paging by instant cannot place them (`timestamp_format`).
 
 Exit code `0` when clean, `1` when any check reports a finding, `2` when a check could not run. `--json`
 prints `{ checks: [{ name, ok, count, sampleIds }] }`. The doctor reads one transaction snapshot

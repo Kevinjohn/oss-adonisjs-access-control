@@ -27,6 +27,10 @@
   of the configured key type; every read of such a row fails. The doctor can now exit 1 where it
   exited 0.
 
+- Doctor: on SQLite, `timestamp_format` counts memberships whose `created_at` member paging cannot
+  order, such as numeric epoch milliseconds. Convert them as the adopting guide describes; until
+  then the doctor exits 1.
+
 ## 0.9.1 - 2026-12-02
 
 - Require Account Kit `0.16.0` exactly. Integration tests use Account Admission `0.8.0` with

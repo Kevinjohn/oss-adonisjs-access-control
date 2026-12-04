@@ -75,7 +75,8 @@ cursor comparisons. If earlier imports already stored numeric SQLite millisecond
 an application-owned migration before switching: back up the rows, identify their stored
 representation, convert those rows to the package representation, and verify paging across the
 converted and newly copied rows. A blind conversion can corrupt rows that already use the correct
-representation.
+representation. The doctor reports such rows under `timestamp_format` and exits 1 until they are
+converted, so a CI step that passed before this check can fail after the upgrade.
 
 Keep one row per `(scope_id, user_id)`; the unique key refuses duplicates. With `ownerRole` set,
 give every scope exactly one active owner in the same migration; the rules refuse a second one

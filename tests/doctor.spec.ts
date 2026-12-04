@@ -90,6 +90,7 @@ test.group('access-control:doctor (spec 17.2)', (group) => {
         'unknown_status',
         'invalid_timestamp',
         'invalid_key',
+        ...(testEngine === 'sqlite' ? ['timestamp_format'] : []),
         'scope_without_owner',
         'scope_with_many_owners',
         'orphan_scope',
@@ -495,6 +496,36 @@ test.group('access-control:doctor (spec 17.2)', (group) => {
       await fixture.close()
     }
   })
+
+  test('SQLite rows whose created_at paging cannot order are reported under timestamp_format', async ({
+    assert,
+  }) => {
+    const scope = await createScope()
+    const [owner, lucid, numeric] = await Promise.all([createUser(), createUser(), createUser()])
+    await access.memberships.createFirstMember({ scopeId: scope, userId: owner })
+    const lucidRow = await rawMembership(scope, lucid, 'editor')
+    const numericRow = await rawMembership(scope, numeric, 'editor')
+    const at = DateTime.utc()
+    await booted.db
+      .from(booted.names.memberships)
+      .where('id', lucidRow)
+      .update({ created_at: at.toFormat('yyyy-MM-dd HH:mm:ss') })
+    await booted.db
+      .from(booted.names.memberships)
+      .where('id', numericRow)
+      .update({ created_at: at.toMillis() })
+    try {
+      const report = await runDoctor({ access, db: booted.db, scope })
+      assert.deepEqual(
+        report.checks.filter((entry) => !entry.ok),
+        [{ name: 'timestamp_format', ok: false, count: 1, sampleIds: [String(numericRow)] }]
+      )
+      const result = await runCommand(booted, `--scope=${scope}`)
+      assert.equal(result.exitCode, 1, result.logs.join('\n'))
+    } finally {
+      await booted.db.from(booted.names.memberships).where('scope_id', scope).delete()
+    }
+  }).skip(testEngine !== 'sqlite', 'SQLite stores created_at as given')
 
   test('sample ids stop at 20 while the count is exact', async ({ assert }) => {
     const scope = await createScope()

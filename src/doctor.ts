@@ -11,6 +11,7 @@ import { readMembershipKeys, readMembershipTimestamp } from './membership_rows.t
 import type { MembershipRowReader } from './membership_rows.ts'
 import { membershipStatuses } from './membership_state.ts'
 import { readPackageManifest } from './package_root.ts'
+import { isSqlite, sqliteCreatedAtInstant } from './sqlite_instants.ts'
 import { resolveStoredParentId } from './stored_keys.ts'
 
 import type { DoctorCheck, DoctorInput, DoctorReport } from './doctor_types.ts'
@@ -165,12 +166,17 @@ async function inspectDatabase(
   }
   const invalidTimestamp = createRowTally()
   const invalidKey = createRowTally()
+  // SQLite pages members by `sqliteCreatedAtInstant`, which cannot place a value stored as a
+  // number or spelled in a form SQLite's date functions do not read, even when the reader can.
+  const sqlite = isSqlite(client)
+  const timestampFormat = createRowTally()
   let lastId: unknown
   for (;;) {
     const query = buildMembershipQuery()
       .select('m.id', 'm.scope_id', 'm.user_id', 'm.created_at', 'm.updated_at')
       .orderBy('m.id', 'asc')
       .limit(rowBatchSize)
+    if (sqlite) query.select(client.raw(`${sqliteCreatedAtInstant} as created_at_instant`))
     if (lastId !== undefined) query.where('m.id', '>', lastId as string | number)
     const batch = await query
     for (const row of batch) {
@@ -179,6 +185,8 @@ async function inspectDatabase(
         readMembershipTimestamp(rowReader, row.updated_at, 'updated_at')
       }, E_ACCESS_CONTROL_INVALID_CONFIG)
       if (!readsTimestamps) invalidTimestamp.add(row.id)
+      else if (sqlite && (typeof row.created_at !== 'string' || row.created_at_instant === null))
+        timestampFormat.add(row.id)
       if (!isReadable(() => readMembershipKeys(rowReader, row), E_ACCESS_CONTROL_INVALID_INPUT))
         invalidKey.add(row.id)
     }
@@ -186,6 +194,7 @@ async function inspectDatabase(
     lastId = batch[batch.length - 1].id
   }
   checks.push(invalidTimestamp.toCheck('invalid_timestamp'), invalidKey.toCheck('invalid_key'))
+  if (sqlite) checks.push(timestampFormat.toCheck('timestamp_format'))
 
   if (ownerRole !== undefined) {
     const queryOwnerCounts = (comparison: '=' | '>') =>
