@@ -88,7 +88,8 @@ which refuses suspended members. Authentication must still run before this handl
 ## Trusted operations
 
 These take no actor and must stay behind your own checks; never expose them to request input
-directly.
+directly. `removeAllForScope` takes an optional `actor` for attribution only: it sets `actorId` on
+the `membership.removed` events and is not authorised.
 
 | Method                        | Purpose                                                                                                                                                                                                                                       |
 | ----------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

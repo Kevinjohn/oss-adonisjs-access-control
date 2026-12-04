@@ -216,7 +216,10 @@ export class AccessControl<
 
   /**
    * Builds a Bouncer ability map with one entry per permission key (section 8). `resolve` is read on every check, so
-   * pass a closure over the request, for example `() => ctx.membership`.
+   * pass a closure over the request, for example `() => ctx.membership`. `ctx.membership` is the
+   * scope middleware's snapshot from the start of the request. After a write that can change the
+   * signed-in user's own membership, read it again with `memberships.findActive` and assign that
+   * to `ctx.membership` before checking abilities; a write's return value may be another member's.
    *
    * @example
    * ```ts
