@@ -6,8 +6,17 @@ type MembershipState<Role extends string> =
   | { kind: 'historical' }
   | { kind: 'active'; membership: Membership & { role: Role; status: 'active' } }
 
+/**
+ * Every membership status, for the guard, the doctor and messages. Tests tie it to the public
+ * `MembershipStatus` type and to the memberships migration's CHECK list.
+ */
+export const membershipStatuses = [
+  'active',
+  'suspended',
+] as const satisfies readonly MembershipStatus[]
+
 export function isMembershipStatus(value: unknown): value is MembershipStatus {
-  return value === 'active' || value === 'suspended'
+  return (membershipStatuses as readonly unknown[]).includes(value)
 }
 
 /** Classifies a membership for permission checks. Historical rows remain available to raw reads. */

@@ -6,6 +6,7 @@ import {
   E_ACCESS_CONTROL_INVALID_INPUT,
   E_ACCESS_CONTROL_UNKNOWN_ROLE,
 } from '../errors.ts'
+import { debugScope } from '../debug.ts'
 import type { Membership } from '../types.ts'
 
 import type { ScopeMiddlewareOptions } from '../scope_middleware_types.ts'
@@ -14,7 +15,13 @@ export type { ScopeMiddlewareOptions } from '../scope_middleware_types.ts'
 
 declare module '@adonisjs/core/http' {
   export interface HttpContext {
-    /** The active membership of `ctx.auth.user` in the route's scope, set by the scope middleware. */
+    /**
+     * The active membership of `ctx.auth.user` in the route's scope, set by the scope middleware.
+     * A snapshot read once when the middleware runs: a membership write later in the same request
+     * does not refresh it. To check abilities after such a write, assign the result of
+     * `memberships.findActive(scopeId, ctx.auth.user.id)`, which is `null` once the user has left
+     * or is suspended; a write's return value may be another member's.
+     */
     membership?: Membership | null
   }
 }
@@ -25,10 +32,20 @@ function readAuthenticatedUser(ctx: HttpContext): { id: unknown } | null {
   return user && user.id !== undefined && user.id !== null ? { id: user.id } : null
 }
 
+/** The cause of a key refusal, without the key or the membership. */
+function describeKeyRefusal(scopeId: unknown, error: Error): string {
+  if (scopeId === undefined || scopeId === null)
+    return 'no scope key: the route has no :scopeId parameter, or resolveScope returned none'
+  if (error instanceof E_ACCESS_CONTROL_UNKNOWN_ROLE)
+    return 'the stored role is not one of the configured roles'
+  return error.message
+}
+
 /**
  * Runs after the authentication middleware. No user, a malformed scope key, no membership, a
  * suspended membership or a stored role outside the configured tuple all refuse with
  * `E_ACCESS_CONTROL_FORBIDDEN`; otherwise `ctx.membership` is set. Each invocation clears any prior membership before resolving.
+ * `NODE_DEBUG=access-control:scope` logs the cause of a key or role refusal.
  *
  * @example
  * ```ts
@@ -52,11 +69,14 @@ export default class ScopeMiddleware {
     try {
       membership = await access.memberships.findActive(scopeId as never, user.id as never)
     } catch (error) {
+      // Protects scope existence and membership and role state: these refusals are 403 too.
       if (
         error instanceof E_ACCESS_CONTROL_INVALID_INPUT ||
         error instanceof E_ACCESS_CONTROL_UNKNOWN_ROLE
-      )
+      ) {
+        debugScope('scope middleware answered 403: %s', describeKeyRefusal(scopeId, error))
         throw new E_ACCESS_CONTROL_FORBIDDEN(undefined, { cause: error })
+      }
       throw error
     }
     if (!membership) throw new E_ACCESS_CONTROL_FORBIDDEN()

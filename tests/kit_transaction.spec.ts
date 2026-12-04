@@ -1,10 +1,7 @@
 import { readFile } from 'node:fs/promises'
 import { test } from '@japa/runner'
-import { mock } from 'node:test'
-import { TransactionManager } from '@kevinjohn/adonisjs-account-kit/transaction'
 import { DateTime } from 'luxon'
 import { createKitRunner, readTimestamp, sqlTimestamp } from '../src/kit_transaction.ts'
-import type { Trx } from '../src/types.ts'
 import { testDatabase } from './helpers/database.ts'
 import { createLockRow, LOCK_TABLE } from './helpers/schema.ts'
 
@@ -97,39 +94,31 @@ test.group('kit transaction bridge (spec 0.2)', () => {
     }
   })
 
-  test('binds locks to the manager running the transaction on a second database', async ({
-    assert,
-  }) => {
+  test('locks and rolls back a row in a transaction on a second database', async ({ assert }) => {
     const metropolis = await testDatabase()
     const gotham = await testDatabase()
-    const receivers = new WeakMap<Trx, TransactionManager>()
-    const { run, lockRow } = TransactionManager.prototype
-    const runSpy = mock.method(
-      TransactionManager.prototype,
-      'run',
-      function (this: TransactionManager, callback: (trx: Trx) => Promise<unknown>) {
-        return run.call(this, (trx) => {
-          receivers.set(trx, this)
-          return callback(trx)
-        })
-      }
-    )
-    const lockSpy = mock.method(
-      TransactionManager.prototype,
-      'lockRow',
-      async function (this: TransactionManager, trx: Trx, table: string, id: number | string) {
-        assert.strictEqual(this, receivers.get(trx), 'use the manager that opened this transaction')
-        await lockRow.call(this, trx, table, id)
-      }
-    )
     try {
       const runner = createKitRunner(metropolis.db)
       await createLockRow(gotham.db)
-      await runner.transaction(gotham.db, (trx) => runner.lockRow(trx, LOCK_TABLE, 1))
-      assert.equal(lockSpy.mock.callCount(), 1)
+      const table = `probe_${gotham.suffix}`
+      await gotham.db.connection().schema.createTable(table, (t) => {
+        t.increments('id')
+        t.string('name')
+      })
+      await gotham.db.table(table).insert({ id: 1, name: 'kept' })
+      await assert.rejects(
+        () =>
+          runner.transaction(gotham.db, async (trx) => {
+            await runner.lockRow(trx, table, 1)
+            await trx.from(table).where('id', 1).update({ name: 'lost' })
+            throw new Error('boom')
+          }),
+        /boom/
+      )
+      const [row] = await gotham.db.from(table).where('id', 1)
+      assert.equal(row.name, 'kept')
+      await gotham.db.connection().schema.dropTable(table)
     } finally {
-      lockSpy.mock.restore()
-      runSpy.mock.restore()
       await gotham.cleanup()
       await metropolis.cleanup()
     }

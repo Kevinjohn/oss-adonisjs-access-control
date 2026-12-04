@@ -1,5 +1,7 @@
 import { test } from '@japa/runner'
+import { locksRows, testEngine } from './helpers/database.ts'
 import { codeOf, membershipFixture, type MembershipFixture } from './helpers/fixture.ts'
+import type { ScopeKey, Trx, UserKey } from '../src/types.ts'
 
 const actor = (id: number | string) => ({ id })
 
@@ -73,4 +75,220 @@ test.group('memberships: concurrent operations serialise on the locks (spec 4.2)
     const rows = await f.rows(s)
     assert.isTrue(rows.every((row) => ['owner', 'admin'].includes(row.role)))
   })
+})
+
+test.group('memberships: locked reads see later commits (spec 4.2)', (group) => {
+  let f: MembershipFixture
+  let trx: Trx | undefined
+  group.each.setup(async () => {
+    f = await membershipFixture()
+    return async () => {
+      if (trx && !trx.isCompleted) await trx.rollback()
+      trx = undefined
+      await f.cleanup()
+    }
+  })
+
+  /** A plain Lucid transaction, repeatable read on MySQL, whose snapshot a first read fixes. */
+  async function snapshotTransaction(scopeId: ScopeKey, userId: UserKey): Promise<Trx> {
+    trx = await f.db.transaction()
+    await f.memberships.find(scopeId, userId, trx)
+    return trx
+  }
+
+  async function scopeWithOwner(): Promise<{ s: ScopeKey; o: UserKey }> {
+    const s = await f.createScope()
+    const o = await f.createUser()
+    await f.memberships.createFirstMember({ scopeId: s, userId: o })
+    return { s, o }
+  }
+
+  const owners = (s: ScopeKey) => f.rows(s).where({ role: 'owner', status: 'active' })
+
+  test('transferOwnership reads the transfer another transaction committed', async ({ assert }) => {
+    const { s, o } = await scopeWithOwner()
+    const [b, c] = await Promise.all([f.createUser(), f.createUser()])
+    await f.memberships.add({ actor: actor(o), scopeId: s, userId: b, role: 'admin' })
+    await f.memberships.add({ actor: actor(o), scopeId: s, userId: c, role: 'admin' })
+    const stale = await snapshotTransaction(s, o)
+    await f.memberships.transferOwnership({ actor: actor(o), scopeId: s, toUserId: b })
+    const code = await codeOf(
+      f.memberships.transferOwnership({ actor: actor(o), scopeId: s, toUserId: c, trx: stale })
+    )
+    await stale.commit()
+    assert.equal(code, 'E_ACCESS_CONTROL_FORBIDDEN')
+    assert.lengthOf(await owners(s), 1)
+  }).skip(!locksRows, 'Row-locking engines')
+
+  test('a scope deleted after the snapshot is missing under the scope lock', async ({ assert }) => {
+    const { s, o } = await scopeWithOwner()
+    const [empty, u] = await Promise.all([f.createScope(), f.createUser()])
+    const stale = await snapshotTransaction(s, o)
+    await f.db.from(f.names.scope).where('id', empty).delete()
+    assert.equal(
+      await codeOf(f.memberships.createFirstMember({ scopeId: empty, userId: u, trx: stale })),
+      'E_ACCESS_CONTROL_SCOPE_NOT_FOUND'
+    )
+  }).skip(!locksRows, 'Row-locking engines')
+
+  test('identityRoles: a membership committed after the snapshot is a CONFLICT', async ({
+    assert,
+  }) => {
+    const { s, o } = await scopeWithOwner()
+    const t = await f.createUser()
+    await f.memberships.add({ actor: actor(o), scopeId: s, userId: t, role: 'viewer' })
+    const elsewhere = await f.createScope()
+    const stale = await snapshotTransaction(s, o)
+    await f.memberships.createFirstMember({ scopeId: elsewhere, userId: t })
+    assert.equal(
+      await codeOf(f.memberships.identityRoles({ actorId: o, targetId: t, trx: stale })),
+      'E_ACCESS_CONTROL_CONFLICT'
+    )
+  }).skip(testEngine !== 'mysql', 'Only MySQL keeps the older snapshot')
+
+  test('assertCanAdministerIdentity: a target membership committed after the snapshot is a CONFLICT', async ({
+    assert,
+  }) => {
+    const { s, o } = await scopeWithOwner()
+    const t = await f.createUser()
+    await f.memberships.add({ actor: actor(o), scopeId: s, userId: t, role: 'viewer' })
+    const elsewhere = await f.createScope()
+    const stale = await snapshotTransaction(s, o)
+    await f.memberships.createFirstMember({ scopeId: elsewhere, userId: t })
+    assert.equal(
+      await codeOf(
+        f.memberships.assertCanAdministerIdentity({ actorId: o, targetId: t, trx: stale })
+      ),
+      'E_ACCESS_CONTROL_CONFLICT'
+    )
+  }).skip(testEngine !== 'mysql', 'Only MySQL keeps the older snapshot')
+
+  test('assertCanAdministerIdentity reads an actor suspension another transaction committed', async ({
+    assert,
+  }) => {
+    const { s, o } = await scopeWithOwner()
+    const [a, t] = await Promise.all([f.createUser(), f.createUser()])
+    await f.memberships.add({ actor: actor(o), scopeId: s, userId: a, role: 'admin' })
+    await f.memberships.add({ actor: actor(o), scopeId: s, userId: t, role: 'viewer' })
+    const stale = await snapshotTransaction(s, o)
+    await f.memberships.setStatus({ actor: actor(o), scopeId: s, userId: a, status: 'suspended' })
+    assert.equal(
+      await codeOf(
+        f.memberships.assertCanAdministerIdentity({ actorId: a, targetId: t, trx: stale })
+      ),
+      'E_ACCESS_CONTROL_FORBIDDEN'
+    )
+  }).skip(!locksRows, 'Row-locking engines')
+
+  test('prepareAccountDeletion reads ownership another transaction committed', async ({
+    assert,
+  }) => {
+    const { s, o } = await scopeWithOwner()
+    const u = await f.createUser()
+    await f.memberships.add({ actor: actor(o), scopeId: s, userId: u, role: 'admin' })
+    const stale = await snapshotTransaction(s, u)
+    await f.memberships.transferOwnership({ actor: actor(o), scopeId: s, toUserId: u })
+    await f.runner.lockRow(stale, f.names.users, u)
+    assert.equal(
+      await codeOf(f.memberships.prepareAccountDeletion({ userId: u, trx: stale })),
+      'E_ACCESS_CONTROL_LAST_OWNER'
+    )
+  }).skip(!locksRows, 'Row-locking engines')
+
+  test('add reads a user deleted after the snapshot as missing', async ({ assert }) => {
+    const { s, o } = await scopeWithOwner()
+    const u = await f.createUser()
+    const stale = await snapshotTransaction(s, o)
+    await f.db.from(f.names.users).where('id', u).delete()
+    assert.equal(
+      await codeOf(
+        f.memberships.add({ actor: actor(o), scopeId: s, userId: u, role: 'viewer', trx: stale })
+      ),
+      'E_ACCESS_CONTROL_USER_NOT_FOUND'
+    )
+  }).skip(!locksRows, 'Row-locking engines')
+
+  /** Deletes a scope, with its memberships, outside the stale transaction. */
+  async function deleteScope(scopeId: ScopeKey): Promise<void> {
+    await f.runner.transaction(f.db, async (client) => {
+      await f.memberships.removeAllForScope({ scopeId, trx: client })
+      await client.from(f.names.scope).where('id', scopeId).delete()
+    })
+  }
+
+  test('identityRoles: a scope deleted after the snapshot is a CONFLICT', async ({ assert }) => {
+    const { s, o } = await scopeWithOwner()
+    const t = await f.createUser()
+    const elsewhere = await f.createScope()
+    await f.memberships.createFirstMember({ scopeId: elsewhere, userId: t })
+    const stale = await snapshotTransaction(s, o)
+    await deleteScope(elsewhere)
+    assert.equal(
+      await codeOf(f.memberships.identityRoles({ actorId: o, targetId: t, trx: stale })),
+      'E_ACCESS_CONTROL_CONFLICT'
+    )
+  }).skip(testEngine !== 'mysql', 'Only MySQL keeps the older snapshot')
+
+  test('prepareAccountDeletion: a scope deleted after the snapshot is a CONFLICT', async ({
+    assert,
+  }) => {
+    const { s, o } = await scopeWithOwner()
+    const u = await f.createUser()
+    await f.memberships.add({ actor: actor(o), scopeId: s, userId: u, role: 'viewer' })
+    const stale = await snapshotTransaction(s, u)
+    await deleteScope(s)
+    await f.runner.lockRow(stale, f.names.users, u)
+    assert.equal(
+      await codeOf(f.memberships.prepareAccountDeletion({ userId: u, trx: stale })),
+      'E_ACCESS_CONTROL_CONFLICT'
+    )
+  }).skip(testEngine !== 'mysql', 'Only MySQL keeps the older snapshot')
+
+  test('removeAllForScope: a member committed after the snapshot is a CONFLICT', async ({
+    assert,
+  }) => {
+    const { s, o } = await scopeWithOwner()
+    const u = await f.createUser()
+    const stale = await snapshotTransaction(s, o)
+    await f.memberships.add({ actor: actor(o), scopeId: s, userId: u, role: 'viewer' })
+    f.changes.length = 0
+    assert.equal(
+      await codeOf(f.memberships.removeAllForScope({ scopeId: s, trx: stale })),
+      'E_ACCESS_CONTROL_CONFLICT'
+    )
+    await stale.rollback()
+    assert.lengthOf(await f.rows(s), 2)
+    assert.deepEqual(f.changes, [])
+  }).skip(testEngine !== 'mysql', 'Only MySQL keeps the older snapshot')
+
+  test('new teams and members in neighbouring scopes do not deadlock on index gaps', async ({
+    assert,
+  }) => {
+    const results: string[] = []
+    for (let round = 0; round < 6; round++) {
+      // Each new member's index entry falls in the gap between the two scopes' owner rows.
+      const [s1, s2] = [await f.createScope(), await f.createScope()]
+      const o1 = await f.createUser()
+      const u2 = await f.createUser()
+      const u1 = await f.createUser()
+      const o2 = await f.createUser()
+      await f.memberships.createFirstMember({ scopeId: s1, userId: o1 })
+      await f.memberships.createFirstMember({ scopeId: s2, userId: o2 })
+      const [a, b] = await Promise.all([f.createUser(), f.createUser()])
+      const createTeam = (userId: UserKey) =>
+        f.db.transaction(async (client) => {
+          const scopeId = await f.createScope()
+          await f.memberships.createFirstMember({ scopeId, userId, trx: client })
+        })
+      const addMember = (scopeId: ScopeKey, o: UserKey, userId: UserKey) =>
+        f.db.transaction((client) =>
+          f.memberships.add({ actor: actor(o), scopeId, userId, role: 'viewer', trx: client })
+        )
+      results.push(
+        ...(await Promise.all([codeOf(createTeam(a)), codeOf(createTeam(b))])),
+        ...(await Promise.all([codeOf(addMember(s1, o1, u1)), codeOf(addMember(s2, o2, u2))]))
+      )
+    }
+    assert.deepEqual([...new Set(results)], ['resolved'])
+  }).skip(!locksRows, 'Row-locking engines')
 })

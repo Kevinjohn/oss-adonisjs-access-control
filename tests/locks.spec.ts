@@ -2,7 +2,7 @@ import { test } from '@japa/runner'
 import { locksRows } from './helpers/database.ts'
 import { defineAccessControl } from '../index.ts'
 import { isCanonicalKey } from '../src/keys.ts'
-import { haveSameKeys } from '../src/locks.ts'
+import { haveSameKeys, sortUniqueKeys } from '../src/locks.ts'
 import { codeOf, membershipFixture, type MembershipFixture } from './helpers/fixture.ts'
 
 const actor = (id: number | string) => ({ id })
@@ -84,6 +84,47 @@ test.group('locks: order and scope existence (spec 4.2)', (group) => {
     assert.deepEqual(calls, [
       [f.names.scope, 2],
       [f.names.scope, 9],
+    ])
+  })
+
+  test('assertCanAdministerIdentity locks both users, then only the target scopes', async ({
+    assert,
+  }) => {
+    const scopes: Array<number | string> = []
+    for (let i = 0; i < 3; i++) scopes.push(await f.createScope())
+    const [s1, s2, s3] = scopes
+    const a = await f.createUser()
+    const t = await f.createUser()
+    const nobody = await f.createUser()
+    for (const scopeId of scopes) await f.memberships.createFirstMember({ scopeId, userId: a })
+    await f.memberships.add({ actor: actor(a), scopeId: s2, userId: t, role: 'viewer' })
+    const users = (...ids: Array<number | string>) =>
+      sortUniqueKeys(ids).map((id) => [f.names.users, id])
+    const { calls, memberships } = recordLocks(f)
+    await memberships.assertCanAdministerIdentity({ actorId: a, targetId: t })
+    assert.deepEqual(calls, [...users(a, t), [f.names.scope, s2]])
+    // A suspended target is still administered; the actor-only scopes s1 and s3 stay unlocked.
+    await f.memberships.setStatus({ actor: actor(a), scopeId: s2, userId: t, status: 'suspended' })
+    calls.length = 0
+    await memberships.assertCanAdministerIdentity({ actorId: a, targetId: t })
+    assert.deepEqual(calls, [...users(a, t), [f.names.scope, s2]])
+    calls.length = 0
+    assert.equal(
+      await codeOf(memberships.assertCanAdministerIdentity({ actorId: a, targetId: nobody })),
+      'E_ACCESS_CONTROL_FORBIDDEN'
+    )
+    assert.deepEqual(calls, users(a, nobody))
+    calls.length = 0
+    await memberships.assertCanAdministerIdentity({ actorId: t, targetId: t })
+    assert.deepEqual(calls, [...users(t), [f.names.scope, s2]])
+    calls.length = 0
+    assert.equal(
+      await codeOf(memberships.assertCanAdministerIdentity({ actorId: t, targetId: a })),
+      'E_ACCESS_CONTROL_FORBIDDEN'
+    )
+    assert.deepEqual(calls, [
+      ...users(a, t),
+      ...sortUniqueKeys([s1, s2, s3]).map((s) => [f.names.scope, s]),
     ])
   })
 

@@ -7,7 +7,7 @@ As an active scope owner, I want to transfer scope ownership so that a scope con
 **Entry:** Owner route calls `memberships.transferOwnership({ actor, scopeId, toUserId, trx? })`.
 **Documentation:** [memberships.md](../docs/guide/memberships.md)
 **Source:** [src/memberships.ts](../src/memberships.ts)
-**Coverage:** [`tests/memberships.spec.ts`](../tests/memberships.spec.ts)
+**Coverage:** [`tests/memberships.spec.ts`](../tests/memberships.spec.ts), [`tests/memberships_concurrency.spec.ts`](../tests/memberships_concurrency.spec.ts)
 
 ## Acceptance criteria
 

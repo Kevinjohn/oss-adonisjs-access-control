@@ -38,7 +38,11 @@ put its middleware before `scope` to check admission as well. Register it from
 
 The middleware reads the user from `ctx.auth.user`, takes the scope from `ctx.params.scopeId` and
 loads an active membership with `memberships.findActive`, without locking. It sets
-`ctx.membership` for the rest of the request. The
+`ctx.membership` for the rest of the request. It is a snapshot from that moment: a membership write
+later in the same request does not change it. After a write that can change the signed-in user's
+own membership in the scope, read it again with the same call, `ctx.membership = await
+memberships.findActive(scopeId, ctx.auth.user.id)`, before checking abilities. Do not assign the
+membership a write returns: it may be another member's. The
 request is refused with `E_ACCESS_CONTROL_FORBIDDEN` (403) when there is no user, the scope key is
 malformed or unknown, the user is not a member, the membership is suspended, or the stored role is
 no longer in the configuration. The response never says which of these applied.
@@ -133,7 +137,8 @@ A custom authenticator must expose the exact stored user primary-key value in `c
 including its spelling for string keys. The initializer passes that user to Bouncer. With a
 case-insensitive database collation, scope middleware can resolve an alias to the stored
 membership. Generated abilities compare the Bouncer subject with the membership's stored user ID
-using a case-sensitive comparison, so the same alias fails authorization there.
+using a case-sensitive comparison for `string` keys, so the same alias fails authorization there.
+`uuid` keys compare without case, so an upper-case UUID subject matches its lower-case membership.
 
 Each ability resolves the membership when it runs, not when the Bouncer is built, so a membership
 set later in the request is seen. It returns false for no membership, a suspended membership, a

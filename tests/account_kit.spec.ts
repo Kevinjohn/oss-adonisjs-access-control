@@ -8,6 +8,7 @@ import { TransactionManager } from '@kevinjohn/adonisjs-account-kit/transaction'
 import { accessControlKitCallbacks } from '../src/account_kit/main.ts'
 import type { MembershipChange } from '../src/types.ts'
 import { bootTestApp, type TestApp } from './helpers/app.ts'
+import { runWithNodeDebug } from './helpers/child_process.ts'
 import { codeOf, permissions } from './helpers/fixture.ts'
 
 // Created before any application exists, as config/account_kit.ts does.
@@ -894,3 +895,17 @@ test('string invitation authorization uses exact stored scope spelling on both c
     await booted.close()
   }
 })
+
+test('NODE_DEBUG=access-control:scope names an actor key the invitation callback refuses', async ({
+  assert,
+}) => {
+  const script = new URL('./helpers/scope_diagnostics.ts', import.meta.url)
+  const result = await runWithNodeDebug(
+    script,
+    ['callback', 'actor-key-zz9'],
+    'access-control:scope'
+  )
+  assert.equal(result.code, 0, result.text)
+  assert.include(result.text, 'invitation callback refused: access-control: userId must be')
+  assert.notInclude(result.text, 'actor-key-zz9')
+}).timeout(30_000)
