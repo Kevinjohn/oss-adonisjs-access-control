@@ -54,6 +54,10 @@ await transactions.run(async (trx) => {
 Authorise the deletion yourself before this block. A `E_ACCESS_CONTROL_CONFLICT` means the member
 set changed while the rows were being locked; run the transaction again.
 
+`removeAllForScope` also deletes the team's pending Account Kit invitations in the same
+transaction, so a team created later with the same key admits none of the old team's invitees.
+Account Kit sends no `invitation.revoked` notification for them.
+
 ## Members page with paging
 
 ```ts

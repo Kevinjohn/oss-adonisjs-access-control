@@ -97,7 +97,7 @@ directly.
 | `identityRoles`               | Loads the actor's active memberships and all of the target's, under locks, for `canAdministerIdentity`. A membership set that changed since the first read is `CONFLICT`; retry the transaction.                                              |
 | `assertCanAdministerIdentity` | Throws `FORBIDDEN` unless the actor may administer the target across every scope.                                                                                                                                                             |
 | `prepareAccountDeletion`      | Removes every membership of a user inside the kit's deletion transaction; refuses an owner with `LAST_OWNER`, even when suspended. A scope deleted since the first read is `CONFLICT`; retry.                                                 |
-| `removeAllForScope`           | Removes every membership of a scope inside your scope-deletion transaction, just before you delete the scope row. A member set that changed since the first read is `CONFLICT`; retry the transaction.                                        |
+| `removeAllForScope`           | Removes every membership and pending Account Kit invitation of a scope inside your scope-deletion transaction, just before you delete the scope row. A member set that changed since the first read is `CONFLICT`; retry the transaction.     |
 | `exportFor`                   | The user's memberships with ISO timestamps, for the kit's data export.                                                                                                                                                                        |
 
 `createFirstMember` returns `E_ACCESS_CONTROL_USER_NOT_FOUND` if the user row is missing.
@@ -171,7 +171,8 @@ Follow these rules:
   transaction or run queries on the root client inside the callback. The packed consumer tests
   this configuration; it says nothing about row-locking databases.
 - Do not lock the scope row yourself before `removeAllForScope`; it locks the member users first,
-  then the scope, and a lock taken in the other order can deadlock with a concurrent change.
+  then deletes the scope's invitations, then locks the scope. A lock taken in another order can
+  deadlock with a concurrent change or invitation acceptance.
 
 ```ts
 import db from '@adonisjs/lucid/services/db'
