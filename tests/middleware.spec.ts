@@ -4,6 +4,7 @@ import { HttpContextFactory } from '@adonisjs/core/factories/http'
 import type { HttpContext } from '@adonisjs/core/http'
 import type { AccessControl } from '../index.ts'
 import ScopeMiddleware, { scopeMiddleware } from '../src/middleware/main.ts'
+import { runWithNodeDebug } from './helpers/child_process.ts'
 import { membershipFixture, type MembershipFixture } from './helpers/fixture.ts'
 
 /** A request context with the package bound, an optional user and the route's `scopeId`. */
@@ -291,3 +292,21 @@ test('generated Bouncer abilities require the stored user ID after scope lookup'
     await f.cleanup()
   }
 })
+
+test('NODE_DEBUG=access-control:scope names the cause of a key refusal without the key', async ({
+  assert,
+}) => {
+  const script = new URL('./helpers/scope_diagnostics.ts', import.meta.url)
+  const result = await runWithNodeDebug(
+    script,
+    ['middleware', 'scope-key-zz7'],
+    'access-control:scope'
+  )
+  assert.equal(result.code, 0, result.text)
+  assert.include(
+    result.text,
+    'scope middleware answered 403: no scope key: the route has no :scopeId parameter'
+  )
+  assert.include(result.text, 'scope middleware answered 403: access-control: scopeId must be')
+  assert.notInclude(result.text, 'scope-key-zz7')
+}).timeout(30_000)

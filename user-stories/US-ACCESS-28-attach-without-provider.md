@@ -11,10 +11,10 @@ As an application operator, I want to attach the database and transaction runner
 
 ## Acceptance criteria
 
-| Field    | Control             | Required/default/conditions                                                                                                                                                                                                                                             |
-| -------- | ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `db`     | Lucid `Database`    | Required; the connection the membership service reads and writes.                                                                                                                                                                                                       |
-| `runner` | `TransactionRunner` | Required; `{ source: 'account-kit', transaction, lockRow, sqlTimestamp, readTimestamp }`. The runner adapts Account Kit's `TransactionManager` and timestamp helpers. Access Control builds the provider's runner in [`kit_transaction.ts`](../src/kit_transaction.ts). |
+| Field    | Control             | Required/default/conditions                                                                                                                                                                                                                                                                              |
+| -------- | ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `db`     | Lucid `Database`    | Required; the connection the membership service reads and writes.                                                                                                                                                                                                                                        |
+| `runner` | `TransactionRunner` | Required; `{ transaction, lockRow, sqlTimestamp, readTimestamp }`. The optional `source` field is deprecated and not read. The runner adapts Account Kit's `TransactionManager` and timestamp helpers. Access Control builds the provider's runner in [`kit_transaction.ts`](../src/kit_transaction.ts). |
 
 - The first `attach` returns the same `AccessControl` instance with `memberships` available. A repeated attachment throws `RuntimeException` and preserves the existing service.
 - Reading `memberships` before any attach throws `RuntimeException` with a message that names `attach(db, runner)`.

@@ -95,6 +95,23 @@ test.group('abilities: Bouncer integration (spec 8)', () => {
     assert.isTrue(await stringKeys.bouncer.allows('project:read'))
   })
 
+  test('uuid subject ids compare without case; string ids compare exactly', async ({ assert }) => {
+    const lower = '0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d'
+    const upper = lower.toUpperCase()
+    const keyed = (keyType: 'string' | 'uuid', subjectId: string) => {
+      const access = defineAccessControl({ ...config.config, users: { table: 'users', keyType } })
+      const current = { ...membership(1, 'viewer'), userId: lower }
+      return new Bouncer(
+        () => ({ id: subjectId }),
+        access.abilities(() => current)
+      )
+    }
+    assert.isTrue(await keyed('uuid', upper).allows('project:read'))
+    assert.isTrue(await keyed('uuid', lower).allows('project:read'))
+    assert.isFalse(await keyed('string', upper).allows('project:read'))
+    assert.isTrue(await keyed('string', lower).allows('project:read'))
+  })
+
   test('a guest is denied without the ability running', async ({ assert }) => {
     let executions = 0
     const probe = Bouncer.ability(() => {
