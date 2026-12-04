@@ -15,7 +15,13 @@ export type { ScopeMiddlewareOptions } from '../scope_middleware_types.ts'
 
 declare module '@adonisjs/core/http' {
   export interface HttpContext {
-    /** The active membership of `ctx.auth.user` in the route's scope, set by the scope middleware. */
+    /**
+     * The active membership of `ctx.auth.user` in the route's scope, set by the scope middleware.
+     * A snapshot read once when the middleware runs: a membership write later in the same request
+     * does not refresh it. To check abilities after such a write, assign the result of
+     * `memberships.findActive(scopeId, ctx.auth.user.id)`, which is `null` once the user has left
+     * or is suspended; a write's return value may be another member's.
+     */
     membership?: Membership | null
   }
 }
@@ -63,6 +69,7 @@ export default class ScopeMiddleware {
     try {
       membership = await access.memberships.findActive(scopeId as never, user.id as never)
     } catch (error) {
+      // Protects scope existence and membership and role state: these refusals are 403 too.
       if (
         error instanceof E_ACCESS_CONTROL_INVALID_INPUT ||
         error instanceof E_ACCESS_CONTROL_UNKNOWN_ROLE

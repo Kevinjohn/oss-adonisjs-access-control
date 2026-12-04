@@ -7,7 +7,7 @@ As an application administrator, I want to apply cross-scope identity administra
 **Entry:** Host invokes `memberships.assertCanAdministerIdentity` immediately before an Account Kit identity-wide operation.
 **Documentation:** [rules.md](../docs/guide/rules.md)
 **Source:** [src/memberships.ts](../src/memberships.ts)
-**Coverage:** [`tests/memberships_trusted.spec.ts`](../tests/memberships_trusted.spec.ts)
+**Coverage:** [`tests/memberships_trusted.spec.ts`](../tests/memberships_trusted.spec.ts), [`tests/memberships_concurrency.spec.ts`](../tests/memberships_concurrency.spec.ts)
 
 ## Acceptance criteria
 
@@ -31,7 +31,7 @@ Scope: package behaviour; the host owns team records, page rendering, route plac
 
 ```mermaid
 flowchart TD
-    A["assertCanAdministerIdentity({ actorId, targetId, trx? })"] --> B["Reuse or open trx; resolve stored user IDs; identityRoles locks users, reads memberships, locks union of scopes, builds role maps"]
+    A["assertCanAdministerIdentity({ actorId, targetId, trx? })"] --> B["Reuse or open trx; resolve stored user IDs; identityRoles locks users, reads memberships, locks union of scopes, re-reads memberships (changed set: CONFLICT), builds role maps"]
     B --> C["canAdministerIdentity allows self first; otherwise refuses empty target map and checks every target scope"]
     C --> D{"Allowed?"}
     D -->|No| E["throw FORBIDDEN"]
