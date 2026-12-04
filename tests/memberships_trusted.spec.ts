@@ -2,6 +2,7 @@ import { rejects } from 'node:assert/strict'
 import { test } from '@japa/runner'
 import { testEngine } from './helpers/database.ts'
 import { codeOf, membershipFixture, type MembershipFixture } from './helpers/fixture.ts'
+import type { Trx } from '../src/types.ts'
 
 const actor = (id: number | string) => ({ id })
 
@@ -429,6 +430,40 @@ test.group('memberships: trusted operations (spec 5.3 to 5.6)', (group) => {
     await f.runner.transaction(f.db, (trx) => f.memberships.prepareAccountDeletion({ userId, trx }))
     assert.deepEqual(f.changes, [])
   }).skip(testEngine !== 'sqlite', 'SQLite writer lock')
+
+  test('prepareAccountDeletion locks the user row without memberships on every driver', async ({
+    assert,
+  }) => {
+    const userId = await f.createUser('Kamala Khan')
+    const locked: unknown[][] = []
+    const memberships = f.membershipsWithRunner({
+      ...f.runner,
+      async lockRow(_trx, table, id) {
+        locked.push([table, id])
+      },
+    })
+    // Only our code reads the spoofed name; Lucid's own methods run on the real transaction.
+    const withDialectName = (trx: Trx, name: string): Trx =>
+      new Proxy(trx, {
+        get(target, key) {
+          if (key === 'dialect') return { ...target.dialect, name }
+          const value = Reflect.get(target, key, target)
+          return typeof value === 'function' ? value.bind(target) : value
+        },
+      })
+    const names = testEngine === 'sqlite' ? ['better-sqlite3', 'sqlite3', 'libsql'] : [null]
+    for (const name of names)
+      await f.runner.transaction(f.db, (trx) =>
+        memberships.prepareAccountDeletion({
+          userId,
+          trx: name === null ? trx : withDialectName(trx, name),
+        })
+      )
+    assert.deepEqual(
+      locked,
+      names.map(() => [f.names.users, userId])
+    )
+  })
 
   test('deleting a scope or user row with memberships present fails on the RESTRICT key', async ({
     assert,

@@ -17,6 +17,8 @@
 
 - On SQLite, member paging orders `created_at` by instant whatever text format a row stores.
 
+- Account deletion verifies the kit transaction on every SQLite driver.
+
 ## 0.9.1 - 2026-12-02
 
 - Require Account Kit `0.16.0` exactly. Integration tests use Account Admission `0.8.0` with

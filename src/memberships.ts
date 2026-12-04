@@ -1102,9 +1102,9 @@ export class MembershipService<Role extends string = string> {
     const trx = this.#requireTrx(input.trx, 'prepareAccountDeletion')
     const userId = await this.#resolveStoredUserId(trx, this.#requireUserKey(input.userId))
     const before = await this.#readAll(trx, userId)
-    // An empty scope set skips lockRow, which verifies that Account Kit holds the SQLite writer lock.
-    if (before.length === 0 && trx.dialect.name === 'better-sqlite3')
-      await this.#runner.lockRow(trx, this.#usersTable, userId)
+    // An empty scope set locks no scope, so lock the user row instead: on every SQLite driver
+    // lockRow verifies Account Kit's writer lock, and elsewhere the kit already holds this row.
+    if (before.length === 0) await this.#runner.lockRow(trx, this.#usersTable, userId)
     await this.#lockReadScopes(
       trx,
       before.map((membership) => membership.scopeId)
