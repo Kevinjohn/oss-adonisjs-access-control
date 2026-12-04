@@ -736,7 +736,7 @@ check only, not the gap between check and kit operation; this is documented.
 1. The user row is already locked by the kit; read the user's memberships through `trx`.
 2. Lock those scope rows ascending; a scope deleted since step 1 is `CONFLICT`. If there are no
    scope rows, lock the user row again through the transaction runner, which verifies the writer
-   lock on every SQLite driver.
+   lock on the SQLite drivers Account Kit checks (`better-sqlite3` and `sqlite3`).
 3. Re-read the memberships through `trx` (on MySQL with shared locks, 4.2). If the user holds `O`
    in any scope, including while suspended, return `LAST_OWNER`.
 4. Otherwise delete every membership of the user, emitting `membership.removed` with

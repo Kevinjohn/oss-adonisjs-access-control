@@ -17,7 +17,8 @@
 
 - On SQLite, member paging orders `created_at` by instant whatever text format a row stores.
 
-- Account deletion verifies the kit transaction on every SQLite driver.
+- Account deletion verifies the kit transaction on the `sqlite3` driver too, not only on
+  `better-sqlite3`.
 
 - `assertCanAdministerIdentity` locks only the target's scopes, so it no longer waits on the
   actor's other teams.
