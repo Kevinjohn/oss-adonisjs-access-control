@@ -39,6 +39,10 @@
   not a configured non-owner role. The roles and changing roles guides said the doctor checked
   invitation roles; it now does.
 
+- Doctor: `orphan_invitation` counts unexpired scoped Account Kit invitations whose scope has no
+  row or is not spelled as the stored scope key, which scope deletion does not remove. Run the
+  doctor once after upgrading to find invitations left by scopes deleted with an earlier release.
+
 ## 0.9.1 - 2026-12-02
 
 - Require Account Kit `0.16.0` exactly. Integration tests use Account Admission `0.8.0` with

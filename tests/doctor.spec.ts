@@ -131,6 +131,7 @@ test.group('access-control:doctor (spec 17.2)', (group) => {
         'orphan_scope',
         'orphan_user',
         'invitation_unknown_role',
+        'orphan_invitation',
       ]
     )
     for (const entry of report.checks)
@@ -618,6 +619,72 @@ test.group('access-control:doctor (spec 17.2)', (group) => {
     } finally {
       await booted.db.connection().schema.dropTableIfExists('account_invitations')
       await booted.db.from(booted.names.memberships).whereIn('scope_id', [scope, other]).delete()
+    }
+  })
+
+  test('pending invitations to a missing scope or a non-canonical key are orphan_invitation', async ({
+    assert,
+  }) => {
+    const [scope, gone] = await Promise.all([createScope(), createScope()])
+    await access.memberships.createFirstMember({ scopeId: scope, userId: await createUser() })
+    await booted.db.from(booted.names.scope).where('id', gone).delete()
+    const invite = await createInvitationsTable(booted.db)
+    try {
+      await invite(String(scope), 'editor')
+      const deleted = await invite(String(gone), 'editor')
+      const padded = await invite(`0${scope}`, 'editor')
+      const text = await invite('acme', 'editor')
+      await invite('', 'editor')
+      await invite(String(gone), 'viewer', { days: -1 })
+      const report = await runDoctor({ access, db: booted.db })
+      assert.deepEqual(
+        report.checks.filter((entry) => !entry.ok),
+        [
+          {
+            name: 'orphan_invitation',
+            ok: false,
+            count: 3,
+            sampleIds: [deleted, padded, text].map(String),
+          },
+        ]
+      )
+      assert.deepEqual(failing(await runDoctor({ access, db: booted.db, scope })), {})
+      assert.deepEqual(failing(await runDoctor({ access, db: booted.db, scope: gone })), {
+        orphan_invitation: [String(deleted)],
+      })
+      const result = await runCommand(booted, `--scope=${gone}`)
+      assert.equal(result.exitCode, 1, result.logs.join('\n'))
+    } finally {
+      await booted.db.connection().schema.dropTableIfExists('account_invitations')
+      await booted.db.from(booted.names.memberships).where('scope_id', scope).delete()
+    }
+  })
+
+  test('an invitation whose scope differs from the stored key only in letter case is an orphan', async ({
+    assert,
+  }) => {
+    // Scope deletion removes only the stored spelling's invitations, whatever the collation.
+    const fixture = await bootTestApp({
+      keyTypes: { users: 'integer', scope: 'string' },
+      caseInsensitiveKeys: true,
+    })
+    try {
+      const { db, names } = fixture
+      const fixtureAccess = await fixture.app.container.make('access_control.manager')
+      await db.table(names.scope).insert({ id: 'West', name: 'w' })
+      const owner = idOf(await db.table(names.users).returning('id').insert({ name: 'u' }))
+      await fixtureAccess.memberships.createFirstMember({ scopeId: 'West', userId: owner })
+      const invite = await createInvitationsTable(db)
+      try {
+        await invite('West', 'editor')
+        const lower = await invite('west', 'editor')
+        const report = await runDoctor({ access: fixtureAccess, db })
+        assert.deepEqual(failing(report), { orphan_invitation: [String(lower)] })
+      } finally {
+        await db.connection().schema.dropTableIfExists('account_invitations')
+      }
+    } finally {
+      await fixture.close()
     }
   })
 

@@ -5,7 +5,7 @@ import { RuntimeException } from '@adonisjs/core/exceptions'
 import type { QueryClientContract } from '@adonisjs/lucid/types/database'
 import { DateTime } from 'luxon'
 import { E_ACCESS_CONTROL_INVALID_CONFIG, E_ACCESS_CONTROL_INVALID_INPUT } from './errors.ts'
-import { requireValidKey } from './keys.ts'
+import { isCanonicalKey, requireValidKey } from './keys.ts'
 import { readTimestamp } from './kit_transaction.ts'
 import { inspectMembershipConstraints } from './membership_constraints.ts'
 import { createPendingScopedInvitationsQuery } from './kit_invitations.ts'
@@ -17,6 +17,7 @@ import { isSqlite, sqliteCreatedAtInstant } from './sqlite_instants.ts'
 import { resolveStoredParentId } from './stored_keys.ts'
 
 import type { DoctorCheck, DoctorInput, DoctorReport } from './doctor_types.ts'
+import type { KeyType } from './types.ts'
 
 const sampleLimit = 20
 const rowBatchSize = 1000
@@ -290,8 +291,54 @@ async function inspectDatabase(
         )
       : buildDoctorCheck('invitation_unknown_role', [])
   )
+  checks.push(
+    buildInvitationQuery
+      ? await checkOrphanInvitations(client, scopeConfig, buildInvitationQuery)
+      : buildDoctorCheck('orphan_invitation', [])
+  )
   checks.push(...(await checkAccountKitVersion(input)))
   return { checks }
+}
+
+/**
+ * Pending scoped invitations whose scope has no row, or names it in another spelling than the
+ * stored key. Deleting a scope removes only invitations spelled as its stored key, and accepting
+ * one needs the canonical key, so either kind can outlive its scope.
+ */
+async function checkOrphanInvitations(
+  client: QueryClientContract,
+  scopeConfig: { table: string; keyType: KeyType },
+  buildInvitationQuery: () => ReturnType<QueryClientContract['from']>
+): Promise<DoctorCheck> {
+  const orphans = createRowTally()
+  let lastId: unknown
+  for (;;) {
+    const query = buildInvitationQuery()
+      .select('i.id', 'i.scope')
+      .orderBy('i.id', 'asc')
+      .limit(rowBatchSize)
+    if (lastId !== undefined) query.where('i.id', '>', lastId as number)
+    const batch: Array<{ id: unknown; scope: string }> = await query
+    const canonical = batch
+      .map((row) => row.scope)
+      .filter((scope) => isCanonicalKey(scopeConfig.keyType, scope))
+    // A collation can match another spelling of a key, so compare the stored keys exactly. UUID
+    // keys are one key in any letter case and are compared in lower case, as `requireValidKey`
+    // normalises them.
+    const found: Array<{ id: unknown }> =
+      canonical.length === 0
+        ? []
+        : await client.from(scopeConfig.table).whereIn('id', canonical).select('id')
+    const stored = new Set(
+      found.map(({ id }) =>
+        scopeConfig.keyType === 'uuid' ? String(id).toLowerCase() : String(id)
+      )
+    )
+    for (const row of batch) if (!stored.has(row.scope)) orphans.add(row.id)
+    if (batch.length < rowBatchSize) break
+    lastId = batch[batch.length - 1].id
+  }
+  return orphans.toCheck('orphan_invitation')
 }
 
 async function checkAccountKitVersion(input: DoctorInput): Promise<DoctorCheck[]> {
