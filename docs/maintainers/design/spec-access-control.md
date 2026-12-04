@@ -533,6 +533,9 @@ that holds an invitation row already holds, or has just created, each package us
 locks (kit `src/invitations.ts:81`, `src/activation_claim.ts:25-27`), and a send, resend or revoke
 locks its inviter or managing member first, so this order waits on them without a cycle. Deleting
 after the scope lock would deadlock with an acceptance that holds the row and waits for the scope.
+One race remains on MySQL: an operator reissue for the same address and scope locks no user and
+deletes through the `(email, scope)` index while scope deletion deletes by primary key, so InnoDB
+can roll one of the two back with a deadlock error. Nothing is lost; retry the transaction.
 
 **Ascending** means code-unit order of `String(key)` for every multi-row lock sequence in this
 package, for every key type (so integer keys sort as strings: `'10'` before `'9'`). This matches the
