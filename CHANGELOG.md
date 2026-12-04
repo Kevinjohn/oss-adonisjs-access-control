@@ -59,6 +59,13 @@
 - Doctor: `users_table_mismatch` reports when Account Kit's tables reference another users table
   than `users.table`.
 
+### Upgrading
+
+- **Breaking for doctor runs:** the six new doctor checks above can make
+  `node ace access-control:doctor` exit 1 on data it passed before. Run the doctor once after
+  upgrading and repair the reported rows as the troubleshooting guide describes before a CI step
+  depends on its exit status.
+
 ## 0.9.1 - 2026-12-02
 
 - Require Account Kit `0.16.0` exactly. Integration tests use Account Admission `0.8.0` with
