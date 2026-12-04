@@ -78,8 +78,9 @@ function allow(result: RuleResult): void {
 
 /**
  * Memberships of users in scopes. Ordinary operations take an `actor` and apply the rules of
- * section 3 under the locks of section 4.2; trusted operations take no actor and must not be
- * exposed to request input without the application's own checks. Write methods capture role, status
+ * section 3 under the locks of section 4.2; trusted operations take no actor, except
+ * `removeAllForScope`, whose `actor` is attribution only, and must not be exposed to request input
+ * without the application's own checks. Write methods capture role, status
  * and invitation change data before asynchronous work, so reusing an input object cannot change
  * the validated value or the change reported for that call. Invitation acceptance also captures
  * its recipient key before resolving the scope.
@@ -1065,7 +1066,9 @@ export class MembershipService<Role extends string = string> {
   }
 
   /**
-   * Called by the app before deleting a scope row: removes every membership of the scope.
+   * Trusted: the app authorises the scope deletion itself; this method checks no permission.
+   * Called by the app before deleting a scope row: removes every membership of the scope. The
+   * optional `actor` only sets `actorId` on the `membership.removed` events.
    *
    * @example
    * ```ts

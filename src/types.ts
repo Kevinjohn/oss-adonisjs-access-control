@@ -56,7 +56,10 @@ export interface Membership {
   updatedAt: DateTime
 }
 
-/** The acting user of an actor-authorised operation. */
+/**
+ * The acting user of an actor-authorised operation. `removeAllForScope` takes one for attribution
+ * only: it sets the events' `actorId` and is not authorised.
+ */
 export interface Actor {
   id: UserKey
 }
