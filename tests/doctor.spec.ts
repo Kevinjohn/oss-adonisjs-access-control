@@ -93,6 +93,7 @@ test.group('access-control:doctor (spec 17.2)', (group) => {
         ...(testEngine === 'sqlite' ? ['timestamp_format'] : []),
         'scope_without_owner',
         'scope_with_many_owners',
+        'suspended_owner',
         'orphan_scope',
         'orphan_user',
       ]
@@ -526,6 +527,29 @@ test.group('access-control:doctor (spec 17.2)', (group) => {
       await booted.db.from(booted.names.memberships).where('scope_id', scope).delete()
     }
   }).skip(testEngine !== 'sqlite', 'SQLite stores created_at as given')
+
+  test('owner rows that are not active are reported under suspended_owner', async ({ assert }) => {
+    const [alone, shared] = await Promise.all([createScope(), createScope()])
+    const [u1, u2, u3] = await Promise.all([createUser(), createUser(), createUser()])
+    const lonelyOwner = await rawMembership(alone, u1, 'owner', 'suspended')
+    await access.memberships.createFirstMember({ scopeId: shared, userId: u2 })
+    const extraOwner = await rawMembership(shared, u3, 'owner', 'suspended')
+    try {
+      assert.deepEqual(failing(await runDoctor({ access, db: booted.db, scope: alone })), {
+        scope_without_owner: [String(alone)],
+        suspended_owner: [String(lonelyOwner)],
+      })
+      const report = await runDoctor({ access, db: booted.db, scope: shared })
+      assert.deepEqual(
+        report.checks.filter((entry) => !entry.ok),
+        [{ name: 'suspended_owner', ok: false, count: 1, sampleIds: [String(extraOwner)] }]
+      )
+      const result = await runCommand(booted, `--scope=${shared}`)
+      assert.equal(result.exitCode, 1, result.logs.join('\n'))
+    } finally {
+      await booted.db.from(booted.names.memberships).whereIn('scope_id', [alone, shared]).delete()
+    }
+  })
 
   test('sample ids stop at 20 while the count is exact', async ({ assert }) => {
     const scope = await createScope()

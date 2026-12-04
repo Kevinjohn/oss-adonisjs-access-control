@@ -1132,7 +1132,7 @@ Checks, each reported with a count and up to 20 sample ids (ids only, never name
 2. Memberships whose `role` is not in `roles` (renamed or removed roles).
 3. Memberships whose `status` is not `active` or `suspended`.
 4. When `ownerRole` is set: scopes with members but no active owner; scopes with more than one active
-   owner.
+   owner; owner rows whose status is not `active` (`suspended_owner`).
 5. Memberships whose `scope_id` or `user_id` has no matching row (possible only if the app's foreign
    keys are missing).
 6. The installed Account Kit version matches the package's exact peer version.

@@ -24,6 +24,7 @@ uses the stored spelling, just as a membership lookup does. `--json` prints `{ "
 | `timestamp_format`       | On SQLite: memberships whose `created_at` is readable but stored as a number, or in a spelling SQLite's date functions do not read, so member paging cannot place them. |
 | `scope_without_owner`    | With `ownerRole` set: scopes that have members but no active owner.                                                                                                     |
 | `scope_with_many_owners` | With `ownerRole` set: scopes with more than one active owner.                                                                                                           |
+| `suspended_owner`        | With `ownerRole` set: owner rows whose status is not `active`.                                                                                                          |
 | `orphan_scope`           | Memberships whose scope row is gone (possible only without the foreign keys).                                                                                           |
 | `orphan_user`            | Memberships whose user row is gone.                                                                                                                                     |
 | `account_kit_version`    | The installed Account Kit version does not satisfy the peer range this package expects.                                                                                 |
@@ -83,8 +84,8 @@ service.
 2. Assign one owner per scope with an application migration, choosing by your own rule (for
    example the earliest active member with the highest role).
 3. Set `ownerRole` and deploy.
-4. Run the doctor again before relying on the owner rules: `scope_without_owner` and
-   `scope_with_many_owners` must both be 0.
+4. Run the doctor again before relying on the owner rules: `scope_without_owner`,
+   `scope_with_many_owners` and `suspended_owner` must all be 0.
 
 ## Turn the owner role off
 

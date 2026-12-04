@@ -223,6 +223,20 @@ async function inspectDatabase(
         Number(many[0]?.total ?? 0)
       )
     )
+    // An owner row that is not active leaves its scope without an active owner, and assigning
+    // another owner, the repair for `scope_without_owner`, would leave two owner rows.
+    const inactiveOwner = buildMembershipQuery()
+      .whereRaw(`${formatExactColumn('m.role')} = ?`, [ownerRole])
+      .where((query) =>
+        query.whereNull('m.status').orWhereRaw(`${formatExactColumn('m.status')} <> 'active'`)
+      )
+    checks.push(
+      buildDoctorCheck(
+        'suspended_owner',
+        await listSampleIds(inactiveOwner),
+        await countMatchingRows(inactiveOwner)
+      )
+    )
   }
 
   const orphanScope = buildMembershipQuery()

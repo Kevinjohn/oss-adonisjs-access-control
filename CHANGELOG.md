@@ -31,6 +31,10 @@
   order, such as numeric epoch milliseconds. Convert them as the adopting guide describes; until
   then the doctor exits 1.
 
+- Doctor: `suspended_owner` counts owner rows that are not active. The troubleshooting guide gives
+  a repair that keeps one active owner without reactivating the suspended user; the earlier
+  advice for `scope_without_owner` would have added a second owner row.
+
 ## 0.9.1 - 2026-12-02
 
 - Require Account Kit `0.16.0` exactly. Integration tests use Account Admission `0.8.0` with
