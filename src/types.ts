@@ -217,7 +217,11 @@ export interface DialectDatabase {
  * and timestamp helpers.
  */
 export interface TransactionRunner {
-  source: 'account-kit'
+  /**
+   * @deprecated Nothing reads it, and it cannot prove where a runner comes from. Leave it out of
+   * new runners.
+   */
+  source?: 'account-kit'
   /** Runs a database-only callback in its own transaction; SQLite writers serialise on the kit's lock row. */
   transaction<T>(db: Database, callback: (trx: Trx) => Promise<T>): Promise<T>
   /** Locks one row by `id`. On SQLite, verifies the runner already holds the writer lock. */

@@ -183,7 +183,6 @@ export class AccessControl<
    *
    * const transactions = new TransactionManager(db)
    * access.attach(db, {
-   *   source: 'account-kit',
    *   transaction: (_db, callback) => transactions.run(callback),
    *   lockRow: transactions.lockRow.bind(transactions),
    *   sqlTimestamp: (client, at = DateTime.utc()) => sqlTimestamp(client, at),

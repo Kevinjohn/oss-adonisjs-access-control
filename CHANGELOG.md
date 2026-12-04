@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- `TransactionRunner.source` is optional and deprecated. Nothing reads it; leave it out of new
+  runners.
+
 - Deprecate `canManage` and `canAssign`. Use `decideManagement` and `decideAssignment`, which
   return the same records; a refusal record is truthy, so the `can` names misled `if` checks.
 
