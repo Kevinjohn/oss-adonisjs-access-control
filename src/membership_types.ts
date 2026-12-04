@@ -107,6 +107,7 @@ export interface PrepareAccountDeletionInput {
 /** Input of `removeAllForScope`, from the app's scope deletion. */
 export interface RemoveAllForScopeInput {
   scopeId: ScopeKey
+  /** Attribution only: sets `actorId` on the `membership.removed` events; never authorised. */
   actor?: Actor
   /**
    * Required: the app's transaction that deletes the scope row afterwards. The memberships and
