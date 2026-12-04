@@ -520,7 +520,7 @@ it) and, before reading memberships:
    a refusal based on the operation. Trusted operations return `SCOPE_NOT_FOUND`, actor-authorised
    operations return `FORBIDDEN`, and `leave` returns `NOT_A_MEMBER`. On SQLite, `lockRow`
    verifies the kit's writer lock.
-3. Re-reads the memberships it needs through `trx`.
+3. Re-reads the memberships it needs through `trx`; on MySQL with shared locks (below).
 4. Checks, writes, calls `onMembershipChanged`, returns.
 
 **Lock order [decided]:** kit user row (inviter, managing actor or deleting user) → kit invitation
@@ -546,6 +546,30 @@ freezes those users' membership sets, then lock the scope rows they read, ascend
 
 `onMembershipChanged` runs after step 4's write, while these locks are held; it must not lock or write
 other users' rows or Account Kit tables, which sit earlier in the lock order.
+
+**Current reads on MySQL [decided].** A caller `trx` from `db.transaction()` runs at InnoDB's
+default repeatable read, where a plain read returns the snapshot of the transaction's first read
+even after the locks above are granted. Account Kit's runner uses read committed, but the package
+cannot tell where a MySQL transaction came from: the kit tracks only SQLite writer transactions.
+So on MySQL the reads that decide a rule after the locks are shared locking reads
+(`currentRead`, `src/locks.ts`), which InnoDB answers from the latest committed rows: the scope
+check of step 2, the actor and target membership reads, and the re-reads of `identityRoles` (5.3),
+`prepareAccountDeletion` (5.4) and `removeAllForScope` (5.5). `identityRoles` reads both users'
+memberships without locks, locks their scopes, re-reads them, and returns `CONFLICT` when the set
+of scopes changed. `identityRoles` and `prepareAccountDeletion` also return `CONFLICT`, not
+`SCOPE_NOT_FOUND`, when a scope they read before the locks no longer exists. Three reads stay plain: the empty-scope check of `createFirstMember`, `grant`
+and `acceptInvitation`, the duplicate check before an insert (the unique `(scope_id, user_id)`
+index refuses a duplicate anyway) and the `listForScope` page. Under repeatable read a locking
+read of a missing row or an empty range also locks the index gap, and two transactions that hold
+the same gap and then insert into it deadlock. Measured on MySQL 8 with `db.transaction()`,
+concurrent new teams, and new members of neighbouring scopes, failed with `ER_LOCK_DEADLOCK` in
+about half of the pairs when those reads locked, and never when they were plain;
+`tests/memberships_concurrency.spec.ts` keeps them plain. The shared locks
+come after the user and scope locks, on membership rows, the last entry of the lock order. Every
+package writer of a membership row holds that row's scope lock first, and under read committed
+InnoDB takes no gap locks for these reads, so in the kit runner a shared lock never waits on a
+writer that waits for it. PostgreSQL and SQLite keep plain reads; the `identityRoles` re-read runs
+on every database.
 
 On SQLite, `TransactionManager.lockRow` verifies that the kit runner holds the writer lock. The
 packed consumer tests a cross-user membership write with the `trx` supplied by
@@ -688,7 +712,7 @@ non-manager cannot probe membership by 404 versus 403) → remaining rule rows �
 | `createFirstMember`           | `{ scopeId, userId, role?, trx? }`                            | scope locked; any membership exists → `SCOPE_NOT_EMPTY`. When `O` set: role is `O` (passing another role → `INVALID_INPUT`). When unset: `role` required and must satisfy `can(role, 'members:manage')`, else `INVALID_INPUT`.               | `membership.first_member`        |
 | `acceptInvitation`            | `{ scopeId, userId, role, invitationId, trx }` (trx required) | scope locked; role known and not `O` else `INVALID_INPUT`; existing membership → `ALREADY_MEMBER`                                                                                                                                            | `membership.invitation_accepted` |
 | `grant`                       | `{ scopeId, userId, role, trx }` (trx required)               | scope locked; role known and not `O` else `INVALID_INPUT`; missing user row → `USER_NOT_FOUND`; existing membership → `ALREADY_MEMBER`. For a membership the application authorised itself (admission, eligibility); no actor, no invitation | `membership.granted`             |
-| `identityRoles`               | `{ actorId, targetId, trx? }`                                 | locks both user rows ascending (freezing both membership sets), reads memberships, locks the scope rows of both maps' union, ascending; returns `{ actorRoles, targetRoles }` per 3.4                                                        | none                             |
+| `identityRoles`               | `{ actorId, targetId, trx? }`                                 | locks both user rows ascending (freezing both membership sets), reads memberships, locks the scope rows of both maps' union, ascending, re-reads (changed scopes → `CONFLICT`); returns `{ actorRoles, targetRoles }` per 3.4                | none                             |
 | `assertCanAdministerIdentity` | `{ actorId, targetId, trx? }`                                 | `identityRoles` then `canAdministerIdentity`; false → `FORBIDDEN`                                                                                                                                                                            | none                             |
 
 These are server-only. They are on the service but documented as "do not expose to request input
@@ -704,10 +728,10 @@ check only, not the gap between check and kit operation; this is documented.
 `memberships.prepareAccountDeletion({ userId, trx })`, called by the kit's deleting hook:
 
 1. The user row is already locked by the kit; read the user's memberships through `trx`.
-2. Lock those scope rows ascending. If there are no scope rows on SQLite, verify the writer
-   lock through the transaction runner.
-3. Re-read the memberships through `trx`. If the user holds `O` in any scope, including while
-   suspended, return `LAST_OWNER`.
+2. Lock those scope rows ascending; a scope deleted since step 1 is `CONFLICT`. If there are no
+   scope rows on SQLite, verify the writer lock through the transaction runner.
+3. Re-read the memberships through `trx` (on MySQL with shared locks, 4.2). If the user holds `O`
+   in any scope, including while suspended, return `LAST_OWNER`.
 4. Otherwise delete every membership of the user, emitting `membership.removed` with
    `actorId: null, reason: 'account_deleted'` for each, so the kit's user delete then passes the
    `RESTRICT` foreign key.
@@ -764,7 +788,7 @@ Invalid application configuration or a missing required transaction raises Adoni
 | `E_ACCESS_CONTROL_SCOPE_NOT_FOUND` | 404  | That team does not exist.                                                               | a trusted operation finds the scope row missing                                                                    |
 | `E_ACCESS_CONTROL_INVALID_INPUT`   | 422  | The request is not valid.                                                               | malformed keys, bad trusted-op input, transfer to a suspended member                                               |
 | `E_ACCESS_CONTROL_INVALID_CONFIG`  | 500  | The access-control configuration is not valid.                                          | invalid stored membership role, status or timestamp                                                                |
-| `E_ACCESS_CONTROL_CONFLICT`        | 409  | The team changed while it was being deleted. Try again.                                 | `removeAllForScope`: the member set changed between read and lock                                                  |
+| `E_ACCESS_CONTROL_CONFLICT`        | 409  | The team changed while it was being deleted. Try again.                                 | `removeAllForScope`, `identityRoles` or `prepareAccountDeletion`: a member set changed between read and lock       |
 
 Elsewhere in this spec, codes are written without the `E_ACCESS_CONTROL_` prefix for brevity. The
 scope middleware's refusals use `FORBIDDEN`.

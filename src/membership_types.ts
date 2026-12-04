@@ -10,6 +10,7 @@ export interface AddMembershipInput {
   scopeId: ScopeKey
   userId: UserKey
   role: string
+  /** Optional: a transaction started and held as `Trx` describes, or the package runs one. */
   trx?: Trx
 }
 /** Input of `changeRole`: the acting member, the scope, the member and the next role. */
@@ -20,6 +21,7 @@ export interface SetStatusInput {
   scopeId: ScopeKey
   userId: UserKey
   status: MembershipStatus
+  /** Optional: a transaction started and held as `Trx` describes, or the package runs one. */
   trx?: Trx
 }
 /** Input of `remove`: the acting member, the scope and the member to remove. */
@@ -27,12 +29,14 @@ export interface RemoveMembershipInput {
   actor: Actor
   scopeId: ScopeKey
   userId: UserKey
+  /** Optional: a transaction started and held as `Trx` describes, or the package runs one. */
   trx?: Trx
 }
 /** Input of `leave`: the scope and the leaving member. */
 export interface LeaveInput {
   scopeId: ScopeKey
   userId: UserKey
+  /** Optional: a transaction started and held as `Trx` describes, or the package runs one. */
   trx?: Trx
 }
 /** Input of `transferOwnership`: the acting owner, the scope and the next owner. */
@@ -40,6 +44,7 @@ export interface TransferOwnershipInput {
   actor: Actor
   scopeId: ScopeKey
   toUserId: UserKey
+  /** Optional: a transaction started and held as `Trx` describes, or the package runs one. */
   trx?: Trx
 }
 /** Input of `listForScope`: the acting member, the scope, and the page to read. */
@@ -49,6 +54,7 @@ export interface ListForScopeInput {
   cursor?: string
   /** 1 to 100, default 25. */
   limit?: number
+  /** Optional: a transaction started and held as `Trx` describes, or the package runs one. */
   trx?: Trx
 }
 /** Input of `authorize`: the scope, the user, the permission key and the caller's transaction. */
@@ -66,6 +72,7 @@ export interface CreateFirstMemberInput {
   userId: UserKey
   /** Required without an owner role; when an owner role is configured, omit it or give that role. */
   role?: string
+  /** Optional: a transaction started and held as `Trx` describes, or the package runs one. */
   trx?: Trx
 }
 /** Input of the trusted `acceptInvitation`, from an Account Kit invitation hook. */
@@ -82,13 +89,14 @@ export interface GrantMembershipInput {
   scopeId: ScopeKey
   userId: UserKey
   role: string
-  /** Required: the application's transaction, started with the kit runner. */
+  /** Required: the application's transaction, started and held as `Trx` describes. */
   trx: Trx
 }
 /** Input of the trusted `identityRoles` and `assertCanAdministerIdentity`. */
 export interface IdentityInput {
   actorId: UserKey
   targetId: UserKey
+  /** Optional: a transaction started and held as `Trx` describes, or the package runs one. */
   trx?: Trx
 }
 /** Maps keyed by scope in ascending `String(key)` order (specification 3.4). */

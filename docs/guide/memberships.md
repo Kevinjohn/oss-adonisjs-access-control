@@ -95,9 +95,9 @@ the `membership.removed` events and is not authorised.
 | `createFirstMember`           | Seeds a new scope with its owner (or a manager role when no owner role is set). Refuses a non-empty scope with `SCOPE_NOT_EMPTY`.                                                                                                             |
 | `acceptInvitation`            | Creates the membership an accepted Account Kit invitation grants, inside the kit's transaction. The [Account Kit guide](account-kit.md) wires it.                                                                                             |
 | `grant`                       | Creates a membership the application has authorised itself (admission, eligibility), inside the application's kit transaction. Takes no actor and no invitation; refuses the owner role, a missing user or scope, and an existing membership. |
-| `identityRoles`               | Loads the actor's active memberships and all of the target's, under locks, for `canAdministerIdentity`.                                                                                                                                       |
+| `identityRoles`               | Loads the actor's active memberships and all of the target's, under locks, for `canAdministerIdentity`. A membership set that changed since the first read is `CONFLICT`; retry the transaction.                                              |
 | `assertCanAdministerIdentity` | Throws `FORBIDDEN` unless the actor may administer the target across every scope.                                                                                                                                                             |
-| `prepareAccountDeletion`      | Removes every membership of a user inside the kit's deletion transaction; refuses an owner with `LAST_OWNER`, even when suspended.                                                                                                            |
+| `prepareAccountDeletion`      | Removes every membership of a user inside the kit's deletion transaction; refuses an owner with `LAST_OWNER`, even when suspended. A scope deleted since the first read is `CONFLICT`; retry.                                                 |
 | `removeAllForScope`           | Removes every membership and pending Account Kit invitation of a scope inside your scope-deletion transaction, just before you delete the scope row. A member set that changed since the first read is `CONFLICT`; retry the transaction.     |
 | `exportFor`                   | The user's memberships with ISO timestamps, for the kit's data export.                                                                                                                                                                        |
 
@@ -142,15 +142,26 @@ transaction. The package uses it for locks and queries and leaves commit and rol
 Follow these rules:
 
 - Start `trx` with the kit's runner, `TransactionManager.run(callback)` from
-  `@kevinjohn/adonisjs-account-kit/transaction`, not with `db.transaction()`. The runner sets the
-  isolation level and SQLite's shared lock row; under MySQL's default repeatable read a plain
-  Lucid transaction keeps reading the snapshot it started with, so two concurrent ownership
-  transfers could both see the old owner and leave a scope with two owners.
-- On PostgreSQL and MySQL, do not hold a user row lock before calling in. Account Kit's
-  `authentication.withCurrent` locks the current account first; a membership change from inside
-  it that targets another user locks the users in key order and can wait on a writer that holds
-  the other user and waits for this one. Run cross-user membership changes in their own
-  transaction.
+  `@kevinjohn/adonisjs-account-kit/transaction`. SQLite requires it: the runner takes the shared
+  lock row. On PostgreSQL and MySQL it is recommended; on MySQL it runs at read committed.
+- A plain `db.transaction()` on MySQL runs at repeatable read and keeps the snapshot of its first
+  read. After taking its locks, the package reads the rows its rules decide on with shared locks,
+  which see the latest committed rows: the scope, the actor, the target, the owner, a deleted
+  scope's members and a deleted account's memberships. Three reads still use the snapshot, because
+  a locking read there would lock index gaps and make concurrent inserts deadlock: the empty-scope
+  check of `createFirstMember`, `grant` and `acceptInvitation`, the duplicate check before a new
+  membership, and the `listForScope` page. In such a transaction two `createFirstMember` calls for
+  one existing empty scope can both succeed, and a duplicate membership fails with the database's
+  unique-key error instead of `ALREADY_MEMBER`.
+- On PostgreSQL and MySQL, hold no scope row lock when you call an operation that locks: every
+  write, `listForScope`, `identityRoles` and `assertCanAdministerIdentity`. Hold no user row lock
+  either, unless the operation names only that one user, as in Account Kit's hooks for
+  `acceptInvitation` and `prepareAccountDeletion`. The package locks users, then scopes, in
+  ascending key order, and a lock taken earlier in another order can deadlock with a concurrent
+  change. Account Kit's `authentication.withCurrent` locks the current account first; a
+  membership change from inside it that targets another user locks the users in key order and
+  can wait on a writer that holds the other user and waits for this one. Run cross-user
+  membership changes in their own transaction.
 - On SQLite, with one application process owning one database file and a one-connection pool, a
   membership operation may run inside Account Kit's `authentication.withCurrent` when it receives
   that callback's `trx`. The kit runner takes the shared writer lock before it checks the session.

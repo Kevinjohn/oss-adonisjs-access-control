@@ -31,7 +31,22 @@ export type {
 } from './account_kit_types.ts'
 export type { DoctorCheck, DoctorReport, DoctorInput } from './doctor_types.ts'
 
-/** A Lucid transaction client, as started by Account Kit's `transaction()` runner. */
+/**
+ * A Lucid transaction client for membership operations. Start it with Account Kit's
+ * `TransactionManager.run`: required on SQLite, where it holds the shared writer lock, and
+ * recommended on PostgreSQL and MySQL, where it runs MySQL at read committed. In a plain
+ * `db.transaction()` on MySQL the package still reads the membership rows its rules decide on
+ * with shared locks, which see the latest committed rows, except the empty-scope and duplicate
+ * checks: two first members of one scope can both succeed there (see the memberships guide).
+ *
+ * On PostgreSQL and MySQL, hold no scope row lock in it when you call an operation that locks
+ * (every write, `listForScope`, `identityRoles`, `assertCanAdministerIdentity`), and no user row
+ * lock unless the operation names only that one user, as in Account Kit's hooks for
+ * `acceptInvitation` and `prepareAccountDeletion`. The package locks users, then scopes, in
+ * ascending key order (specification 4.2); a lock taken earlier in another order can deadlock
+ * with a concurrent change. On SQLite the kit's writer lock serialises writers instead, and the
+ * memberships guide describes the `authentication.withCurrent` configuration.
+ */
 export type Trx = TransactionClientContract
 
 /** Key types for the users and scope tables; the same set as Account Kit's `--user-id-type`. */

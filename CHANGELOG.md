@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- On MySQL, membership decisions read the latest committed rows even in a transaction the
+  application started with `db.transaction()`. In such a transaction `identityRoles`,
+  `assertCanAdministerIdentity` and `prepareAccountDeletion` return `E_ACCESS_CONTROL_CONFLICT`
+  when a membership or its scope changed after the snapshot; retry the transaction.
+
+- The `Trx` type and the memberships guide state the locks a caller transaction may hold: on
+  PostgreSQL and MySQL, no scope row lock and no user row lock unless the operation names only
+  that user.
+
 - `removeAllForScope` also deletes the scope's pending Account Kit invitations, so a reused scope
   key no longer admits the old team's invitees, and an address's other invitations no longer fail
   with the deleted scope. Account Kit sends no `invitation.revoked` notification for them.
