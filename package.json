@@ -17,6 +17,7 @@
     "build",
     "!build/bin",
     "!build/tests",
+    "!build/examples",
     "README-AGENTS.md",
     "SECURITY.md",
     "CHANGELOG.md"

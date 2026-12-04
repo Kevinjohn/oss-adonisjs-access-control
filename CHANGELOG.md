@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- The package no longer ships `build/examples/adopting/copy_memberships.d.ts`, a declaration
+  emitted from a test-only example.
+
 - `TransactionRunner.source` is optional and deprecated. Nothing reads it; leave it out of new
   runners.
 
