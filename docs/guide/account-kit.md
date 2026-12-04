@@ -51,7 +51,8 @@ with the account and invitation consumption if a later one fails.
 kit's acceptance transaction. A deleted scope, a role that no longer exists, the owner role or an
 existing membership makes the whole acceptance fail, so no account is created for an invitation
 that cannot be honoured. Invitations are stored grants: acceptance does not check the inviter
-again. An invitation with a null or omitted scope skips membership creation and still calls any host callback
+again. [`removeAllForScope`](../recipes/index.md#delete-a-team) deletes a scope's pending
+invitations with its memberships, so they cannot be accepted after the scope is gone. An invitation with a null or omitted scope skips membership creation and still calls any host callback
 supplied to `accessControlKitCallbacks`.
 
 An outstanding aliased invitation prevents acceptance of the matching batch, including when a
