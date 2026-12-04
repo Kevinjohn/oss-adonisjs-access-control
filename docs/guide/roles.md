@@ -68,8 +68,8 @@ Roles are stored by name in the memberships table and in pending Account Kit inv
 role that is no longer in the tuple grants no permissions. The scope middleware refuses the
 request and the Bouncer abilities return false. Renaming or removing a role, or changing
 `ownerRole`, therefore needs a data migration deployed with the configuration change; the
-[changing roles guide](changing-roles.md) gives the steps and the doctor command that verifies
-them.
+[changing roles guide](changing-roles.md) gives the steps, and the doctor verifies them:
+`unknown_role` for memberships and `invitation_unknown_role` for pending invitations.
 
 `buildClientMembership` returns `null` for a historical role. An active owner may use
 `changeRole`, `setStatus` or `remove` to migrate, suspend or remove a member with a historical

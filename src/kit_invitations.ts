@@ -1,4 +1,7 @@
 // Account Kit's pending invitations, as the pinned kit stores them in `account_invitations`.
+import type { QueryClientContract } from '@adonisjs/lucid/types/database'
+import type { DateTime } from 'luxon'
+import { sqlTimestamp } from './kit_transaction.ts'
 import type { ScopeKey, Trx } from './types.ts'
 
 /** The kit's invitations table, created by its `create_account_invitations` migration. */
@@ -31,4 +34,26 @@ export async function deleteScopeInvitations(trx: Trx, scopeId: ScopeKey): Promi
   const ids = rows.filter((row) => row.scope === scope).map((row) => row.id)
   if (ids.length === 0) return
   await trx.from(kitInvitationsTable).whereIn('id', ids).where('scope', scope).delete()
+}
+
+/**
+ * Builds queries over the scoped invitations, aliased `i`, that are unexpired at `now`, compared
+ * as the kit compares expiry; with `scopeId`, only invitations to that scope. Returns `undefined`
+ * when the kit's invitations table, or its `scope` column, is not installed.
+ */
+export async function createPendingScopedInvitationsQuery(
+  client: QueryClientContract,
+  now: DateTime,
+  scopeId?: ScopeKey
+): Promise<(() => ReturnType<QueryClientContract['from']>) | undefined> {
+  if (!(await client.schema.hasTable(kitInvitationsTable))) return undefined
+  if (!(await client.schema.hasColumn(kitInvitationsTable, 'scope'))) return undefined
+  const after = sqlTimestamp(client, now)
+  return () => {
+    const query = client
+      .from(`${kitInvitationsTable} as i`)
+      .whereNot('i.scope', '')
+      .where('i.expires_at', '>', after)
+    return scopeId === undefined ? query : query.where('i.scope', encodeInvitationScope(scopeId))
+  }
 }

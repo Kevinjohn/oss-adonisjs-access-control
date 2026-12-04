@@ -54,20 +54,51 @@ after `access-control:`.
 2 when a check could not run. Exit 2 prints `access-control: the doctor could not run:` and the
 reason: an unreachable database, or a `--scope` value that is not a valid key.
 
-| Check                    | Cause                                                                                   | Fix                                                                                                                           |
-| ------------------------ | --------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| `memberships_table`      | The table is missing, or the columns in `sampleIds` are.                                | Run the published migration, or check `membershipsTable` names the table the migration created.                               |
-| `unknown_role`           | Rows store a role that is not in `roles`, usually after a rename.                       | Rewrite the stored names with a data migration ([changing roles](changing-roles.md#rename-a-role)).                           |
-| `unknown_status`         | Rows hold a status other than `active` or `suspended`.                                  | Fix the rows; the package writes only those two values.                                                                       |
-| `invalid_timestamp`      | Rows hold a null or unreadable `created_at` or `updated_at`.                            | Backfill the values and make both columns non-nullable; every read of such a row fails.                                       |
-| `scope_without_owner`    | With `ownerRole` set, a scope with members has no active owner.                         | Assign one owner per scope ([turn the owner role on](changing-roles.md#turn-the-owner-role-on-later)).                        |
-| `scope_with_many_owners` | With `ownerRole` set, a scope has more than one active owner.                           | Demote all but one with a data migration; the package never creates a second owner itself.                                    |
-| `orphan_scope`           | Memberships point at a scope row that is gone.                                          | Delete the rows, and delete scopes through [`removeAllForScope`](../recipes/index.md#delete-a-team) from now on.              |
-| `orphan_user`            | Memberships point at a user row that is gone.                                           | Delete the rows, and wire the [account deletion callback](account-kit.md#account-deletion-and-export).                        |
-| `account_kit_version`    | The installed Account Kit version does not satisfy the peer range this release expects. | Install a compatible Account Kit release as named in the [setup guide](setup.md), or the Access Control release that matches. |
+| Check                     | Cause                                                                                                                                                                                                                                       | Fix                                                                                                                                                                              |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `memberships_table`       | The table is missing, or the columns in `sampleIds` are.                                                                                                                                                                                    | Run the published migration, or check `membershipsTable` names the table the migration created.                                                                                  |
+| `unknown_role`            | Rows store a role that is not in `roles`, usually after a rename.                                                                                                                                                                           | Rewrite the stored names with a data migration ([changing roles](changing-roles.md#rename-a-role)).                                                                              |
+| `unknown_status`          | Rows hold a status other than `active` or `suspended`.                                                                                                                                                                                      | Fix the rows; the package writes only those two values.                                                                                                                          |
+| `invalid_timestamp`       | Rows hold a null or unreadable `created_at` or `updated_at`.                                                                                                                                                                                | Backfill the values and make both columns non-nullable; every read of such a row fails.                                                                                          |
+| `invalid_key`             | Rows store a `scope_id` or `user_id` that is not a valid key of the configured key type, such as `0` or an empty string. Every read of such a row fails with `E_ACCESS_CONTROL_INVALID_INPUT`.                                              | Delete or rewrite the rows; the package never writes such a key.                                                                                                                 |
+| `timestamp_format`        | On SQLite, rows store `created_at` as a number, such as epoch milliseconds from an earlier import, or in a spelling SQLite's date functions do not read. Reads accept them, but member paging cannot order them and can skip those members. | Back up the rows, convert each value to the package representation (`sqlTimestamp`), and check paging across converted and new rows ([adopting an existing table](adopting.md)). |
+| `scope_without_owner`     | With `ownerRole` set, a scope with members has no active owner.                                                                                                                                                                             | Repair any `suspended_owner` row in the scope first. Then assign one owner per scope ([turn the owner role on](changing-roles.md#turn-the-owner-role-on-later)).                 |
+| `scope_with_many_owners`  | With `ownerRole` set, a scope has more than one active owner.                                                                                                                                                                               | Demote all but one with a data migration; the package never creates a second owner itself.                                                                                       |
+| `suspended_owner`         | With `ownerRole` set, an owner row is suspended, or holds another status, after an out-of-band write. Its scope has no active owner, and the API cannot change an owner row.                                                                | Demote the row without reactivating it, then choose the active owner ([repair](#repair-a-suspended-owner-row)).                                                                  |
+| `orphan_scope`            | Memberships point at a scope row that is gone.                                                                                                                                                                                              | Delete the rows, and delete scopes through [`removeAllForScope`](../recipes/index.md#delete-a-team) from now on.                                                                 |
+| `orphan_user`             | Memberships point at a user row that is gone.                                                                                                                                                                                               | Delete the rows, and wire the [account deletion callback](account-kit.md#account-deletion-and-export).                                                                           |
+| `invitation_unknown_role` | Unexpired scoped invitations store a role that is not in `roles`, or the owner role, usually after a rename. Accepting one fails.                                                                                                           | Rewrite `account_invitations.role` with the same data migration as the memberships ([changing roles](changing-roles.md#rename-a-role)).                                          |
+| `orphan_invitation`       | Pending invitations name a scope that has no row, or spell it differently from the stored scope key, so deleting the scope does not remove them. Scopes deleted before `removeAllForScope` removed their invitations leave such rows.       | Delete the reported rows by id (`DELETE FROM account_invitations WHERE id IN (...)`) and invite again where the invitation is still wanted, spelled as the stored scope key.     |
+| `users_table_mismatch`    | Account Kit was installed for another users table than `users.table` in `config/access_control.ts`. Memberships then point at users the kit does not sign in.                                                                               | Before the memberships migration runs, set `users.table` to the table Account Kit uses. After it, follow [not supported after install](setup.md#not-supported-after-install).    |
+| `account_kit_version`     | The installed Account Kit version does not satisfy the peer range this release expects.                                                                                                                                                     | Install a compatible Account Kit release as named in the [setup guide](setup.md), or the Access Control release that matches.                                                    |
 
 On MySQL the role and status checks compare exact bytes, as the package does at runtime, so
 `EDITOR` is reported even though MySQL's default collation treats it as `editor`.
+
+### Repair a suspended owner row
+
+Assigning a second owner beside a suspended owner row leaves two owner rows. In one application
+migration, for each reported row:
+
+1. Give the row your highest non-owner role and keep its status, so the user is not reactivated:
+
+   ```sql
+   UPDATE memberships SET role = 'admin' WHERE id = 42 AND role = 'owner' AND status <> 'active';
+   ```
+
+2. If the scope now has no active owner, promote the one active member you intend to own it:
+
+   ```sql
+   UPDATE memberships SET role = 'owner'
+    WHERE scope_id = 7 AND user_id = 43 AND status = 'active';
+   ```
+
+   When the scope has no active member, no owner can be chosen without a reactivation. Either
+   reactivate the original owner row as a deliberate decision instead of step 1
+   (`UPDATE memberships SET status = 'active' WHERE id = 42`), or delete the team with
+   [`removeAllForScope`](../recipes/index.md#delete-a-team).
+
+3. Run the doctor: `suspended_owner`, `scope_without_owner` and `scope_with_many_owners` must be 0.
 
 ## Every scoped request answers 403
 

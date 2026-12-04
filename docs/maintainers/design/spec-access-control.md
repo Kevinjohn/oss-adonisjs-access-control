@@ -1134,13 +1134,25 @@ Checks, each reported with a count and up to 20 sample ids (ids only, never name
 2. Memberships whose `role` is not in `roles` (renamed or removed roles).
 3. Memberships whose `status` is not `active` or `suspended`.
 4. When `ownerRole` is set: scopes with members but no active owner; scopes with more than one active
-   owner.
+   owner; owner rows whose status is not `active` (`suspended_owner`).
 5. Memberships whose `scope_id` or `user_id` has no matching row (possible only if the app's foreign
    keys are missing).
 6. The installed Account Kit version matches the package's exact peer version.
 7. The membership table has a unique scope/user pair and separate restrictive foreign keys to
    the configured scope and user tables. These checks apply to the entire table when `--scope`
    is given. A missing structural guarantee reports a count of 1 and no sample ids.
+8. Memberships whose `scope_id` or `user_id` is not a valid key of the configured key type
+   (`invalid_key`), read with the membership service's row reader; each row counts once.
+9. On SQLite: memberships whose readable `created_at` is not text, or that SQLite's date functions
+   cannot read, so paging by instant cannot place them (`timestamp_format`).
+10. Unexpired scoped Account Kit invitations whose role is not a configured non-owner role
+    (`invitation_unknown_role`); 0 when the kit's invitations table is not installed.
+11. Unexpired scoped Account Kit invitations whose scope has no row, or is not spelled exactly as
+    the stored scope key (`orphan_invitation`); 0 when the kit's invitations table is not
+    installed.
+12. Account Kit's `password_reset_tokens.tokenable_id` references the configured users table
+    (`users_table_mismatch`, the other tables in `sampleIds`); 0 when the kit's table is not
+    installed. It applies to the whole database when `--scope` is given.
 
 Exit code `0` when clean, `1` when any check reports a finding, `2` when a check could not run. `--json`
 prints `{ checks: [{ name, ok, count, sampleIds }] }`. The doctor reads one transaction snapshot

@@ -36,6 +36,36 @@
 - `assertCanAdministerIdentity` locks only the target's scopes, so it no longer waits on the
   actor's other teams.
 
+- Doctor: `invalid_key` counts memberships whose stored `scope_id` or `user_id` is not a valid key
+  of the configured key type; every read of such a row fails. The doctor can now exit 1 where it
+  exited 0.
+
+- Doctor: on SQLite, `timestamp_format` counts memberships whose `created_at` member paging cannot
+  order, such as numeric epoch milliseconds. Convert them as the adopting guide describes; until
+  then the doctor exits 1.
+
+- Doctor: `suspended_owner` counts owner rows that are not active. The troubleshooting guide gives
+  a repair that keeps one active owner without reactivating the suspended user; the earlier
+  advice for `scope_without_owner` would have added a second owner row.
+
+- Doctor: `invitation_unknown_role` counts unexpired scoped Account Kit invitations whose role is
+  not a configured non-owner role. The roles and changing roles guides said the doctor checked
+  invitation roles; it now does.
+
+- Doctor: `orphan_invitation` counts unexpired scoped Account Kit invitations whose scope has no
+  row or is not spelled as the stored scope key, which scope deletion does not remove. Run the
+  doctor once after upgrading to find invitations left by scopes deleted with an earlier release.
+
+- Doctor: `users_table_mismatch` reports when Account Kit's tables reference another users table
+  than `users.table`.
+
+### Upgrading
+
+- **Breaking for doctor runs:** the six new doctor checks above can make
+  `node ace access-control:doctor` exit 1 on data it passed before. Run the doctor once after
+  upgrading and repair the reported rows as the troubleshooting guide describes before a CI step
+  depends on its exit status.
+
 ## 0.9.1 - 2026-12-02
 
 - Require Account Kit `0.16.0` exactly. Integration tests use Account Admission `0.8.0` with

@@ -14,17 +14,23 @@ reports a count and up to 20 sample ids, never names or emails. `--scope` limits
 one scope. When the database accepts an equivalent spelling of a string scope ID, the doctor
 uses the stored spelling, just as a membership lookup does. `--json` prints `{ "checks": [{ "name", "ok", "count", "sampleIds" }] }`.
 
-| Check                    | Finds                                                                                   |
-| ------------------------ | --------------------------------------------------------------------------------------- |
-| `memberships_table`      | A missing table, or missing columns (listed in `sampleIds`).                            |
-| `unknown_role`           | Memberships whose role is null or not in `roles`.                                       |
-| `unknown_status`         | Memberships whose status is null, or neither `active` nor `suspended`.                  |
-| `invalid_timestamp`      | Memberships whose `created_at` or `updated_at` is null or unreadable.                   |
-| `scope_without_owner`    | With `ownerRole` set: scopes that have members but no active owner.                     |
-| `scope_with_many_owners` | With `ownerRole` set: scopes with more than one active owner.                           |
-| `orphan_scope`           | Memberships whose scope row is gone (possible only without the foreign keys).           |
-| `orphan_user`            | Memberships whose user row is gone.                                                     |
-| `account_kit_version`    | The installed Account Kit version does not satisfy the peer range this package expects. |
+| Check                     | Finds                                                                                                                                                                                                          |
+| ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `memberships_table`       | A missing table, or missing columns (listed in `sampleIds`).                                                                                                                                                   |
+| `unknown_role`            | Memberships whose role is null or not in `roles`.                                                                                                                                                              |
+| `unknown_status`          | Memberships whose status is null, or neither `active` nor `suspended`.                                                                                                                                         |
+| `invalid_timestamp`       | Memberships whose `created_at` or `updated_at` is null or unreadable.                                                                                                                                          |
+| `invalid_key`             | Memberships whose `scope_id` or `user_id` is not a valid key of the configured key type, such as `0` or an empty string. Each row counts once.                                                                 |
+| `timestamp_format`        | On SQLite: memberships whose `created_at` is readable but stored as a number, or in a spelling SQLite's date functions do not read, so member paging cannot place them.                                        |
+| `scope_without_owner`     | With `ownerRole` set: scopes that have members but no active owner.                                                                                                                                            |
+| `scope_with_many_owners`  | With `ownerRole` set: scopes with more than one active owner.                                                                                                                                                  |
+| `suspended_owner`         | With `ownerRole` set: owner rows whose status is not `active`.                                                                                                                                                 |
+| `orphan_scope`            | Memberships whose scope row is gone (possible only without the foreign keys).                                                                                                                                  |
+| `orphan_user`             | Memberships whose user row is gone.                                                                                                                                                                            |
+| `invitation_unknown_role` | Unexpired scoped Account Kit invitations whose role is null, not in `roles`, or the owner role. 0 when the kit's invitations table is not installed.                                                           |
+| `orphan_invitation`       | Unexpired scoped Account Kit invitations whose scope has no row, or is not spelled as the stored scope key (a non-canonical key, or another letter case). 0 when the kit's invitations table is not installed. |
+| `users_table_mismatch`    | Account Kit's `password_reset_tokens.tokenable_id` references another table than `users.table` (the table names are in `sampleIds`). 0 when the kit's table is not installed.                                  |
+| `account_kit_version`     | The installed Account Kit version does not satisfy the peer range this package expects.                                                                                                                        |
 
 Exit code 0 when every check is clean, 1 when a check finds rows, 2 when a check could not run
 (for example a malformed `--scope`). The command writes nothing and takes no explicit row locks.
@@ -65,7 +71,7 @@ instead. Rows are reported as ids only, never names or emails.
    ```
 
 3. Deploy the configuration and the migration together.
-4. Run the doctor: `unknown_role` must be 0.
+4. Run the doctor: `unknown_role` and `invitation_unknown_role` must be 0.
 
 ## Remove a role
 
@@ -81,8 +87,8 @@ service.
 2. Assign one owner per scope with an application migration, choosing by your own rule (for
    example the earliest active member with the highest role).
 3. Set `ownerRole` and deploy.
-4. Run the doctor again before relying on the owner rules: `scope_without_owner` and
-   `scope_with_many_owners` must both be 0.
+4. Run the doctor again before relying on the owner rules: `scope_without_owner`,
+   `scope_with_many_owners` and `suspended_owner` must all be 0.
 
 ## Turn the owner role off
 

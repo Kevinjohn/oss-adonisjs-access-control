@@ -21,6 +21,40 @@ function idOf(rows: unknown[]): number {
   return Number(typeof row === 'object' && row !== null ? (row as { id: unknown }).id : row)
 }
 
+/** Account Kit's invitations table after its `add_scope_to_account_invitations` migration. */
+async function createInvitationsTable(db: TestApp['db']) {
+  await db.connection().schema.createTable('account_invitations', (table) => {
+    table.increments('id')
+    table.string('email', 254).notNullable()
+    table.string('role', 64).notNullable()
+    table.string('token_hash', 64).notNullable().unique()
+    table.timestamp('expires_at', { useTz: true, precision: 3 }).notNullable()
+    table.timestamp('created_at', { useTz: true, precision: 3 }).notNullable()
+    table.timestamp('updated_at', { useTz: true, precision: 3 }).notNullable()
+    table.string('scope', 255).notNullable().defaultTo('')
+    table.unique(['email', 'scope'])
+  })
+  let sequence = 0
+  return async (scope: string, role: string, expiresIn = { days: 1 }) => {
+    sequence++
+    const now = DateTime.utc()
+    return idOf(
+      await db
+        .table('account_invitations')
+        .returning('id')
+        .insert({
+          email: `invitee${sequence}@example.test`,
+          role,
+          token_hash: `token${sequence}`,
+          expires_at: sqlTimestamp(db, now.plus(expiresIn)),
+          created_at: sqlTimestamp(db, now),
+          updated_at: sqlTimestamp(db, now),
+          scope,
+        })
+    )
+  }
+}
+
 async function runCommand(fixture: TestApp, ...args: string[]) {
   const kernel = new Kernel(fixture.app)
   kernel.addLoader(new ListLoader([AccessControlDoctor]))
@@ -89,10 +123,16 @@ test.group('access-control:doctor (spec 17.2)', (group) => {
         'unknown_role',
         'unknown_status',
         'invalid_timestamp',
+        'invalid_key',
+        ...(testEngine === 'sqlite' ? ['timestamp_format'] : []),
         'scope_without_owner',
         'scope_with_many_owners',
+        'suspended_owner',
         'orphan_scope',
         'orphan_user',
+        'invitation_unknown_role',
+        'orphan_invitation',
+        'users_table_mismatch',
       ]
     )
     for (const entry of report.checks)
@@ -448,6 +488,236 @@ test.group('access-control:doctor (spec 17.2)', (group) => {
       assert.equal(unscoped.checks.find((entry) => entry.name === 'invalid_timestamp')?.count, 3)
     } finally {
       await booted.db.connection().schema.dropTable(tableName)
+    }
+  })
+
+  test('rows whose stored keys the membership reads refuse are counted once under invalid_key', async ({
+    assert,
+  }) => {
+    // An empty string key has a parent row, so only the key check can find it.
+    const fixture = await bootTestApp({ keyTypes: { users: 'string', scope: 'string' } })
+    try {
+      const { db, names } = fixture
+      const fixtureAccess = await fixture.app.container.make('access_control.manager')
+      await db.table(names.scope).insert(['', 'kept'].map((id) => ({ id, name: 's' })))
+      await db.table(names.users).insert(['', 'ann'].map((id) => ({ id, name: 'u' })))
+      const now = sqlTimestamp(db, DateTime.utc())
+      const insert = async (scopeId: string, userId: string, role: string) =>
+        idOf(
+          await db.table(names.memberships).returning('id').insert({
+            scope_id: scopeId,
+            user_id: userId,
+            role,
+            status: 'active',
+            created_at: now,
+            updated_at: now,
+          })
+        )
+      const emptyScope = await insert('', 'ann', 'owner')
+      const bothEmpty = await insert('', '', 'editor')
+      await insert('kept', 'ann', 'owner')
+      const report = await runDoctor({ access: fixtureAccess, db })
+      assert.deepEqual(
+        report.checks.filter((entry) => !entry.ok),
+        [
+          {
+            name: 'invalid_key',
+            ok: false,
+            count: 2,
+            sampleIds: [String(emptyScope), String(bothEmpty)],
+          },
+        ]
+      )
+      const result = await runCommand(fixture)
+      assert.equal(result.exitCode, 1, result.logs.join('\n'))
+    } finally {
+      await fixture.close()
+    }
+  })
+
+  test('SQLite rows whose created_at paging cannot order are reported under timestamp_format', async ({
+    assert,
+  }) => {
+    const scope = await createScope()
+    const [owner, lucid, numeric] = await Promise.all([createUser(), createUser(), createUser()])
+    await access.memberships.createFirstMember({ scopeId: scope, userId: owner })
+    const lucidRow = await rawMembership(scope, lucid, 'editor')
+    const numericRow = await rawMembership(scope, numeric, 'editor')
+    const at = DateTime.utc()
+    await booted.db
+      .from(booted.names.memberships)
+      .where('id', lucidRow)
+      .update({ created_at: at.toFormat('yyyy-MM-dd HH:mm:ss') })
+    await booted.db
+      .from(booted.names.memberships)
+      .where('id', numericRow)
+      .update({ created_at: at.toMillis() })
+    try {
+      const report = await runDoctor({ access, db: booted.db, scope })
+      assert.deepEqual(
+        report.checks.filter((entry) => !entry.ok),
+        [{ name: 'timestamp_format', ok: false, count: 1, sampleIds: [String(numericRow)] }]
+      )
+      const result = await runCommand(booted, `--scope=${scope}`)
+      assert.equal(result.exitCode, 1, result.logs.join('\n'))
+    } finally {
+      await booted.db.from(booted.names.memberships).where('scope_id', scope).delete()
+    }
+  }).skip(testEngine !== 'sqlite', 'SQLite stores created_at as given')
+
+  test('owner rows that are not active are reported under suspended_owner', async ({ assert }) => {
+    const [alone, shared] = await Promise.all([createScope(), createScope()])
+    const [u1, u2, u3] = await Promise.all([createUser(), createUser(), createUser()])
+    const lonelyOwner = await rawMembership(alone, u1, 'owner', 'suspended')
+    await access.memberships.createFirstMember({ scopeId: shared, userId: u2 })
+    const extraOwner = await rawMembership(shared, u3, 'owner', 'suspended')
+    try {
+      assert.deepEqual(failing(await runDoctor({ access, db: booted.db, scope: alone })), {
+        scope_without_owner: [String(alone)],
+        suspended_owner: [String(lonelyOwner)],
+      })
+      const report = await runDoctor({ access, db: booted.db, scope: shared })
+      assert.deepEqual(
+        report.checks.filter((entry) => !entry.ok),
+        [{ name: 'suspended_owner', ok: false, count: 1, sampleIds: [String(extraOwner)] }]
+      )
+      const result = await runCommand(booted, `--scope=${shared}`)
+      assert.equal(result.exitCode, 1, result.logs.join('\n'))
+    } finally {
+      await booted.db.from(booted.names.memberships).whereIn('scope_id', [alone, shared]).delete()
+    }
+  })
+
+  test('pending scoped invitations whose role an invitation cannot carry are reported', async ({
+    assert,
+  }) => {
+    const [scope, other] = await Promise.all([createScope(), createScope()])
+    await access.memberships.createFirstMember({ scopeId: scope, userId: await createUser() })
+    await access.memberships.createFirstMember({ scopeId: other, userId: await createUser() })
+    const invite = await createInvitationsTable(booted.db)
+    try {
+      const ghost = await invite(String(scope), 'ghost')
+      const owner = await invite(String(scope), 'owner')
+      const upper = await invite(String(scope), 'EDITOR')
+      await invite(String(scope), 'editor')
+      await invite('', 'ghost')
+      await invite(String(scope), 'retired', { days: -1 })
+      const report = await runDoctor({ access, db: booted.db })
+      assert.deepEqual(
+        report.checks.filter((entry) => !entry.ok),
+        [
+          {
+            name: 'invitation_unknown_role',
+            ok: false,
+            count: 3,
+            sampleIds: [ghost, owner, upper].map(String),
+          },
+        ]
+      )
+      assert.deepEqual(failing(await runDoctor({ access, db: booted.db, scope: other })), {})
+      const result = await runCommand(booted, `--scope=${scope}`)
+      assert.equal(result.exitCode, 1, result.logs.join('\n'))
+    } finally {
+      await booted.db.connection().schema.dropTableIfExists('account_invitations')
+      await booted.db.from(booted.names.memberships).whereIn('scope_id', [scope, other]).delete()
+    }
+  })
+
+  test('pending invitations to a missing scope or a non-canonical key are orphan_invitation', async ({
+    assert,
+  }) => {
+    const [scope, gone] = await Promise.all([createScope(), createScope()])
+    await access.memberships.createFirstMember({ scopeId: scope, userId: await createUser() })
+    await booted.db.from(booted.names.scope).where('id', gone).delete()
+    const invite = await createInvitationsTable(booted.db)
+    try {
+      await invite(String(scope), 'editor')
+      const deleted = await invite(String(gone), 'editor')
+      const padded = await invite(`0${scope}`, 'editor')
+      const text = await invite('acme', 'editor')
+      await invite('', 'editor')
+      await invite(String(gone), 'viewer', { days: -1 })
+      const report = await runDoctor({ access, db: booted.db })
+      assert.deepEqual(
+        report.checks.filter((entry) => !entry.ok),
+        [
+          {
+            name: 'orphan_invitation',
+            ok: false,
+            count: 3,
+            sampleIds: [deleted, padded, text].map(String),
+          },
+        ]
+      )
+      assert.deepEqual(failing(await runDoctor({ access, db: booted.db, scope })), {})
+      assert.deepEqual(failing(await runDoctor({ access, db: booted.db, scope: gone })), {
+        orphan_invitation: [String(deleted)],
+      })
+      const result = await runCommand(booted, `--scope=${gone}`)
+      assert.equal(result.exitCode, 1, result.logs.join('\n'))
+    } finally {
+      await booted.db.connection().schema.dropTableIfExists('account_invitations')
+      await booted.db.from(booted.names.memberships).where('scope_id', scope).delete()
+    }
+  })
+
+  test('an invitation whose scope differs from the stored key only in letter case is an orphan', async ({
+    assert,
+  }) => {
+    // Scope deletion removes only the stored spelling's invitations, whatever the collation.
+    const fixture = await bootTestApp({
+      keyTypes: { users: 'integer', scope: 'string' },
+      caseInsensitiveKeys: true,
+    })
+    try {
+      const { db, names } = fixture
+      const fixtureAccess = await fixture.app.container.make('access_control.manager')
+      await db.table(names.scope).insert({ id: 'West', name: 'w' })
+      const owner = idOf(await db.table(names.users).returning('id').insert({ name: 'u' }))
+      await fixtureAccess.memberships.createFirstMember({ scopeId: 'West', userId: owner })
+      const invite = await createInvitationsTable(db)
+      try {
+        await invite('West', 'editor')
+        const lower = await invite('west', 'editor')
+        const report = await runDoctor({ access: fixtureAccess, db })
+        assert.deepEqual(failing(report), { orphan_invitation: [String(lower)] })
+      } finally {
+        await db.connection().schema.dropTableIfExists('account_invitations')
+      }
+    } finally {
+      await fixture.close()
+    }
+  })
+
+  test("Account Kit's users table is compared with the configured one", async ({ assert }) => {
+    const { db, names } = booted
+    const kitUsers = `${names.users}_kit`
+    await createParentTable(db, kitUsers, 'integer')
+    const createTokens = (users: string) =>
+      db.connection().schema.createTable('password_reset_tokens', (table) => {
+        table.increments('id')
+        table.integer('tokenable_id').unsigned().notNullable().unique()
+        table.foreign('tokenable_id').references('id').inTable(users).onDelete('CASCADE')
+        table.string('email', 254).notNullable()
+      })
+    try {
+      await createTokens(kitUsers)
+      const report = await runDoctor({ access, db })
+      const [mismatch] = report.checks.filter((entry) => !entry.ok)
+      assert.deepEqual([mismatch.name, mismatch.count], ['users_table_mismatch', 1])
+      assert.lengthOf(
+        report.checks.filter((entry) => !entry.ok),
+        1
+      )
+      assert.match(mismatch.sampleIds[0], new RegExp(`${kitUsers}$`))
+      const result = await runCommand(booted)
+      assert.equal(result.exitCode, 1, result.logs.join('\n'))
+      await db.connection().schema.dropTable('password_reset_tokens')
+      await createTokens(names.users)
+      assert.deepEqual(failing(await runDoctor({ access, db })), {})
+    } finally {
+      await db.connection().schema.dropTableIfExists('password_reset_tokens')
+      await db.connection().schema.dropTableIfExists(kitUsers)
     }
   })
 

@@ -75,7 +75,8 @@ cursor comparisons. If earlier imports already stored numeric SQLite millisecond
 an application-owned migration before switching: back up the rows, identify their stored
 representation, convert those rows to the package representation, and verify paging across the
 converted and newly copied rows. A blind conversion can corrupt rows that already use the correct
-representation.
+representation. The doctor reports such rows under `timestamp_format` and exits 1 until they are
+converted, so a CI step that passed before this check can fail after the upgrade.
 
 Keep one row per `(scope_id, user_id)`; the unique key refuses duplicates. With `ownerRole` set,
 give every scope exactly one active owner in the same migration; the rules refuse a second one
@@ -99,7 +100,11 @@ Doctor checks that the membership table has an unconditional unique key on the
 | `memberships_user_foreign_key`  | `user_id` references the configured user table's `id` with the same deletion behaviour.                    |
 
 A clean doctor run means every copied row has a known role and status, readable `created_at` and
-`updated_at` timestamps, a scope and a user, and one owner per scope. Since 0.3.0 every read
+`updated_at` timestamps, valid scope and user keys, a scope and a user, and one active owner per
+scope; on SQLite, every `created_at` can be ordered by member paging. Pending Account Kit
+invitations carry a known role and name an existing scope. A release that adds doctor checks can
+turn a run that exited 0 into exit 1 on rows an earlier release accepted, so read the changelog's
+doctor entries before upgrading a CI job that runs it. Since 0.3.0 every read
 refuses a row with a null timestamp, so an app-owned table whose timestamp columns are nullable
 (the AdonisJS default for `table.timestamp`) needs them backfilled; the `invalid_timestamp` check
 lists those rows. Then route the scoped requests through the `scope` middleware and the
