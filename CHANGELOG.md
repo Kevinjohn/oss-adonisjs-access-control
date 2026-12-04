@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Deprecate `canManage` and `canAssign`. Use `decideManagement` and `decideAssignment`, which
+  return the same records; a refusal record is truthy, so the `can` names misled `if` checks.
+
 ## 0.9.1 - 2026-12-02
 
 - Require Account Kit `0.16.0` exactly. Integration tests use Account Admission `0.8.0` with

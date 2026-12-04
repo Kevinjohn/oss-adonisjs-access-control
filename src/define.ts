@@ -311,6 +311,9 @@ export class AccessControl<
   /**
    * Alias of `decideManagement`, returning the full decision record. Inspect `allowed`.
    *
+   * @deprecated Use `decideManagement`, which returns the same record. The `can` name reads as a
+   * boolean, but a denial is a truthy record.
+   *
    * @example
    * ```ts
    * const { allowed } = access.canManage({
@@ -348,6 +351,9 @@ export class AccessControl<
 
   /**
    * Alias of `decideAssignment`, returning the full decision record. Inspect `allowed`.
+   *
+   * @deprecated Use `decideAssignment`, which returns the same record. The `can` name reads as a
+   * boolean, but a denial is a truthy record.
    *
    * @example
    * ```ts

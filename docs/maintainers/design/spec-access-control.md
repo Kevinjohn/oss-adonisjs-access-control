@@ -397,7 +397,8 @@ canAdministerIdentity(actorRoles: ReadonlyMap<ScopeKey, string>, targetRoles: Re
 type RuleResult = { allowed: true } | { allowed: false; code: AccessControlErrorCode }
 ```
 
-The supported aliases `canManage` and `canAssign` return the same records.
+The aliases `canManage` and `canAssign` return the same records and are deprecated in favour of
+`decideManagement` and `decideAssignment`: a refusal record is truthy.
 
 Definitions (`O` = owner role, `M(k)` = minimum role for key `k`):
 
