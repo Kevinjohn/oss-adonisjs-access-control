@@ -397,7 +397,8 @@ canAdministerIdentity(actorRoles: ReadonlyMap<ScopeKey, string>, targetRoles: Re
 type RuleResult = { allowed: true } | { allowed: false; code: AccessControlErrorCode }
 ```
 
-The supported aliases `canManage` and `canAssign` return the same records.
+The aliases `canManage` and `canAssign` return the same records and are deprecated in favour of
+`decideManagement` and `decideAssignment`: a refusal record is truthy.
 
 Definitions (`O` = owner role, `M(k)` = minimum role for key `k`):
 
@@ -852,7 +853,8 @@ ac.abilities(resolve: () => Membership | null | undefined): Record<PermissionKey
 - Each ability, when executed with Bouncer's subject `user`:
   1. `m = resolve()`; if `!m` → false.
   2. `m.status !== 'active'` → false.
-  3. `String(m.userId) !== String(user.id)` → false.
+  3. `String(m.userId) !== String(user.id)` → false; with `users.keyType: 'uuid'` both sides are
+     lower-cased first.
   4. return `can(m.role, key)`.
 - Guests: Bouncer's default (`allowGuest: false`) denies without calling the ability.
 - The resolver is read on every execution (lazy), never captured at construction.

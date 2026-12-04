@@ -4,8 +4,9 @@ The rules are pure functions on the configuration, exposed on the `AccessControl
 applied by the membership service inside its transactions. `O` is the owner role when set.
 
 `decideManagement` and `decideAssignment` return `RuleResult` records. Read `decision.allowed`
-to check for a grant and `decision.code` when it is false. The supported aliases `canManage`
-and `canAssign` return the same records, including the refusal code.
+to check for a grant and `decision.code` when it is false. The aliases `canManage` and
+`canAssign` are deprecated: they return the same records, and a refusal record is truthy, so
+`if (access.canManage(...))` always passes. Use the `decide` methods.
 
 ```ts
 const decision = accessControl.decideAssignment({ actorRole, targetRole, nextRole, isSelf })
