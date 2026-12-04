@@ -347,7 +347,10 @@ test.group('transaction composition on SQLite', (group) => {
     assert.isFalse(attempts.some((a) => a.terminal?.kind === 'commit'))
   })
 
-  test('refuses the operation when session B revokes session A first', async ({ assert }) => {
+  test('refuses the operation when session B revokes session A first', async ({
+    assert,
+    db: tables,
+  }) => {
     const poised = barrier()
     let entered = false
     const pending = (async () => {
@@ -365,7 +368,7 @@ test.group('transaction composition on SQLite', (group) => {
     })()
     try {
       await f.kit.authentication.sessions.revoke({ current: f.revoker, id: f.signInId })
-      assert.isNull(await db.from('account_sessions').where('id', f.signInId).first())
+      await tables.assertMissing('account_sessions', { id: f.signInId })
     } finally {
       poised.release()
     }
@@ -633,7 +636,7 @@ test.group('transaction composition fixture on SQLite', (group) => {
     )
   )
 
-  test('removes what it created when its setup fails', async ({ assert }) => {
+  test('removes what it created when its setup fails', async ({ assert, db: tables }) => {
     // Clark's address is taken, so setup fails after the table, the team and two users exist.
     const blocker = await User.create({
       email: 'clark.kent@dailyplanet.example',
@@ -643,13 +646,9 @@ test.group('transaction composition fixture on SQLite', (group) => {
     try {
       await assert.rejects(() => compositionFixture())
       assert.isFalse(await db.connection().schema.hasTable('composition_effects'))
-      assert.lengthOf(await db.from('teams').where('name', 'Justice League'), 0)
-      assert.lengthOf(
-        await db
-          .from('users')
-          .whereIn('email', ['bruce.wayne@wayne.example', 'diana.prince@themyscira.example']),
-        0
-      )
+      await tables.assertMissing('teams', { name: 'Justice League' })
+      await tables.assertMissing('users', { email: 'bruce.wayne@wayne.example' })
+      await tables.assertMissing('users', { email: 'diana.prince@themyscira.example' })
     } finally {
       await blocker.delete()
     }
