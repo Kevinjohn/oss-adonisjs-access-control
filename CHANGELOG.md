@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- On MySQL, membership decisions read the latest committed rows even in a transaction the
+  application started with `db.transaction()`. In such a transaction `identityRoles` and
+  `assertCanAdministerIdentity` return `E_ACCESS_CONTROL_CONFLICT` when a membership changed after
+  its snapshot; retry the transaction.
+
 ## 0.9.1 - 2026-12-02
 
 - Require Account Kit `0.16.0` exactly. Integration tests use Account Admission `0.8.0` with

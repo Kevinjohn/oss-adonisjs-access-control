@@ -23,7 +23,14 @@ import {
 import * as errors from './errors.ts'
 import { requireValidKey } from './keys.ts'
 import { readStoredParentId, resolveStoredParentId } from './stored_keys.ts'
-import { lockScope, lockScopes, lockUsers, sortUniqueKeys, haveSameKeys } from './locks.ts'
+import {
+  currentRead,
+  haveSameKeys,
+  lockScope,
+  lockScopes,
+  lockUsers,
+  sortUniqueKeys,
+} from './locks.ts'
 import type { ScopeAccess } from './locks.ts'
 import { createInvalidCursorError, decodeCursor, encodeCursor } from './pagination.ts'
 import { classifyMembership, holdsOwnership, isMembershipStatus } from './membership_state.ts'
@@ -176,26 +183,57 @@ export class MembershipService<Role extends string = string> {
     )
   }
 
-  async #read(
-    client: QueryClientContract,
-    scopeId: ScopeKey,
-    userId: UserKey
-  ): Promise<Membership | null> {
-    const row = (await client
-      .from(this.#table)
-      .where({ scope_id: scopeId, user_id: userId })
-      .first()) as Row | null | undefined
-    return row ? this.#toMembership(row) : null
+  #membershipQuery(client: QueryClientContract, scopeId: ScopeKey, userId: UserKey) {
+    return client.from(this.#table).where({ scope_id: scopeId, user_id: userId })
   }
 
-  async #readAll(client: QueryClientContract, userId: UserKey): Promise<Membership[]> {
-    const rows = (await client
+  #userMembershipsQuery(client: QueryClientContract, userId: UserKey) {
+    return client
       .from(this.#table)
       .where('user_id', userId)
       .orderBy([
         { column: 'created_at', order: 'asc' },
         { column: 'id', order: 'asc' },
-      ])) as Row[]
+      ])
+  }
+
+  #scopeMembershipsQuery(client: QueryClientContract, scopeId: ScopeKey) {
+    return client.from(this.#table).where('scope_id', scopeId).orderBy('id', 'asc')
+  }
+
+  #toOptionalMembership(row: Row | null | undefined): Membership | null {
+    return row ? this.#toMembership(row) : null
+  }
+
+  /**
+   * One membership without locks, as the caller's transaction sees it. Duplicate checks before an
+   * insert use it too: the unique scope and user index refuses a duplicate anyway, and on MySQL a
+   * locking read of a missing row locks the index gap, so neighbouring inserts in repeatable-read
+   * transactions would deadlock.
+   */
+  async #readUnlocked(
+    client: QueryClientContract,
+    scopeId: ScopeKey,
+    userId: UserKey
+  ): Promise<Membership | null> {
+    return this.#toOptionalMembership(await this.#membershipQuery(client, scopeId, userId).first())
+  }
+
+  /** One membership under the package's locks, read current (see `currentRead`). */
+  async #read(trx: Trx, scopeId: ScopeKey, userId: UserKey): Promise<Membership | null> {
+    return this.#toOptionalMembership(
+      await currentRead(trx, this.#membershipQuery(trx, scopeId, userId)).first()
+    )
+  }
+
+  async #readAll(client: QueryClientContract, userId: UserKey): Promise<Membership[]> {
+    const rows = (await this.#userMembershipsQuery(client, userId)) as Row[]
+    return rows.map((row) => this.#toMembership(row))
+  }
+
+  /** The user's memberships under the package's locks, read current (see `currentRead`). */
+  async #readAllCurrent(trx: Trx, userId: UserKey): Promise<Membership[]> {
+    const rows = (await currentRead(trx, this.#userMembershipsQuery(trx, userId))) as Row[]
     return rows.map((row) => this.#toMembership(row))
   }
 
@@ -203,10 +241,13 @@ export class MembershipService<Role extends string = string> {
     client: QueryClientContract,
     scopeId: ScopeKey
   ): Promise<Membership[]> {
-    const rows = (await client
-      .from(this.#table)
-      .where('scope_id', scopeId)
-      .orderBy('id', 'asc')) as Row[]
+    const rows = (await this.#scopeMembershipsQuery(client, scopeId)) as Row[]
+    return rows.map((row) => this.#toMembership(row))
+  }
+
+  /** The scope's memberships under the package's locks, read current (see `currentRead`). */
+  async #listScopeMembershipsCurrent(trx: Trx, scopeId: ScopeKey): Promise<Membership[]> {
+    const rows = (await currentRead(trx, this.#scopeMembershipsQuery(trx, scopeId))) as Row[]
     return rows.map((row) => this.#toMembership(row))
   }
 
@@ -303,7 +344,11 @@ export class MembershipService<Role extends string = string> {
     return { scopeId: await this.#resolveStoredScopeId(trx, scopeId), userIds: users }
   }
 
-  /** Read the first-member boundary while holding the scope lock. */
+  /**
+   * Read the first-member boundary while holding the scope lock. A plain read: on MySQL a locking
+   * read of an empty scope locks the index gap, so concurrent first members of new scopes in
+   * repeatable-read transactions would deadlock.
+   */
   async #readScopeMembershipState(trx: Trx, scopeId: ScopeKey): Promise<ScopeMembershipState> {
     const existing = await trx.from(this.#table).select('id').where('scope_id', scopeId).first()
     if (existing) return { kind: 'populated' }
@@ -354,7 +399,7 @@ export class MembershipService<Role extends string = string> {
     const normalizedScope = this.#requireScopeKey(scopeId)
     const normalizedUser = this.#requireUserKey(userId)
     const client = this.#resolveQueryClient(trx)
-    return this.#read(
+    return this.#readUnlocked(
       client,
       await this.#resolveStoredScopeId(client, normalizedScope),
       await this.#resolveStoredUserId(client, normalizedUser)
@@ -412,7 +457,11 @@ export class MembershipService<Role extends string = string> {
     const normalizedUser = this.#requireUserKey(userId)
     const client = this.#resolveQueryClient(trx)
     const exactScope = await this.#requireStoredInvitationScopeId(client, normalizedScope)
-    return this.#read(client, exactScope, await this.#resolveStoredUserId(client, normalizedUser))
+    return this.#readUnlocked(
+      client,
+      exactScope,
+      await this.#resolveStoredUserId(client, normalizedUser)
+    )
   }
 
   /**
@@ -553,7 +602,8 @@ export class MembershipService<Role extends string = string> {
         })
       )
       await this.#requireExistingUser(trx, userId)
-      if (await this.#read(trx, scopeId, userId)) throw new E_ACCESS_CONTROL_ALREADY_MEMBER()
+      if (await this.#readUnlocked(trx, scopeId, userId))
+        throw new E_ACCESS_CONTROL_ALREADY_MEMBER()
       const membership = await this.#insert(trx, { scopeId, userId, role })
       await this.#notifyMembershipChanged(
         { type: 'membership.added', scopeId, userId, actorId, role: role as Role },
@@ -876,7 +926,7 @@ export class MembershipService<Role extends string = string> {
     const scopeId = await this.#requireStoredInvitationScopeId(trx, normalizedScopeId)
     const userId = await this.#resolveStoredUserId(trx, normalizedUserId)
     await this.#lock(trx, scopeId, [userId], 'trusted')
-    if (await this.#read(trx, scopeId, userId)) throw new E_ACCESS_CONTROL_ALREADY_MEMBER()
+    if (await this.#readUnlocked(trx, scopeId, userId)) throw new E_ACCESS_CONTROL_ALREADY_MEMBER()
     await this.#requireScopeReadyForAdmission(trx, scopeId)
     const membership = await this.#insert(trx, { scopeId, userId, role })
     await this.#notifyMembershipChanged(
@@ -916,7 +966,7 @@ export class MembershipService<Role extends string = string> {
     const [userId] = userIds
     await this.#lock(trx, scopeId, [userId], 'trusted')
     await this.#requireExistingUser(trx, userId)
-    if (await this.#read(trx, scopeId, userId)) throw new E_ACCESS_CONTROL_ALREADY_MEMBER()
+    if (await this.#readUnlocked(trx, scopeId, userId)) throw new E_ACCESS_CONTROL_ALREADY_MEMBER()
     await this.#requireScopeReadyForAdmission(trx, scopeId)
     const membership = await this.#insert(trx, { scopeId, userId, role })
     await this.#notifyMembershipChanged(
@@ -929,6 +979,8 @@ export class MembershipService<Role extends string = string> {
   /**
    * Trusted read for the identity predicate, under the transaction locks of 4.2.
    * Includes active actor memberships and all target memberships in scope-key order.
+   * Throws `E_ACCESS_CONTROL_CONFLICT` when the memberships read before the scope locks differ
+   * from those read after, as in a MySQL `trx` whose snapshot predates a membership change.
    *
    * @example
    * ```ts
@@ -952,15 +1004,22 @@ export class MembershipService<Role extends string = string> {
         usersTable: this.#usersTable,
         userIds: [actorId, targetId],
       })
-      const actorMemberships = await this.#readAll(trx, actorId)
-      const targetMemberships =
-        actorId === targetId ? actorMemberships : await this.#readAll(trx, targetId)
+      const scopeIdsOf = (...lists: Membership[][]) => lists.flat().map((m) => m.scopeId)
+      const actorBefore = await this.#readAll(trx, actorId)
+      const targetBefore = actorId === targetId ? actorBefore : await this.#readAll(trx, targetId)
+      const lockedScopeIds = scopeIdsOf(actorBefore, targetBefore)
       await lockScopes(this.#runner, trx, {
         scopeTable: this.#scopeTable,
-        scopeIds: [...actorMemberships, ...targetMemberships].map(
-          (membership) => membership.scopeId
-        ),
+        scopeIds: lockedScopeIds,
       })
+      const actorMemberships = await this.#readAllCurrent(trx, actorId)
+      const targetMemberships =
+        actorId === targetId ? actorMemberships : await this.#readAllCurrent(trx, targetId)
+      // The user locks freeze both sets, but a caller's older MySQL snapshot can predate them.
+      if (!haveSameKeys(lockedScopeIds, scopeIdsOf(actorMemberships, targetMemberships)))
+        throw new E_ACCESS_CONTROL_CONFLICT(
+          'access-control: memberships changed while their scopes were locked; retry'
+        )
       const indexRolesByScope = (memberships: Membership[]) => {
         const roles = new Map<ScopeKey, string>()
         // Preserve the first row for a scope, even if an app-owned table lacks the unique pair.
@@ -1022,7 +1081,7 @@ export class MembershipService<Role extends string = string> {
       scopeTable: this.#scopeTable,
       scopeIds: before.map((membership) => membership.scopeId),
     })
-    const memberships = await this.#readAll(trx, userId)
+    const memberships = await this.#readAllCurrent(trx, userId)
     const ownerRole = this.#access.ownerRole
     if (memberships.some((membership) => holdsOwnership(ownerRole, membership)))
       throw new E_ACCESS_CONTROL_LAST_OWNER()
@@ -1063,7 +1122,7 @@ export class MembershipService<Role extends string = string> {
       userIds: before.map((membership) => membership.userId),
     })
     await lockScope(this.#runner, trx, { scopeTable: this.#scopeTable, scopeId, access: 'trusted' })
-    const members = await this.#listScopeMemberships(trx, scopeId)
+    const members = await this.#listScopeMembershipsCurrent(trx, scopeId)
     if (
       !haveSameKeys(
         before.map((m) => m.userId),

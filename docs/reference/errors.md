@@ -35,7 +35,7 @@ the package ships no translations.
 | `E_ACCESS_CONTROL_SCOPE_NOT_FOUND` | 404  | That team does not exist.                                                               | a trusted operation finds the scope row missing                                                                    |
 | `E_ACCESS_CONTROL_INVALID_INPUT`   | 422  | The request is not valid.                                                               | malformed keys, limits or cursors; bad trusted-operation input; transfer to a suspended member                     |
 | `E_ACCESS_CONTROL_INVALID_CONFIG`  | 500  | The access-control configuration is not valid.                                          | the stored membership role, status or timestamp is invalid                                                         |
-| `E_ACCESS_CONTROL_CONFLICT`        | 409  | The team changed while it was being deleted. Try again.                                 | `removeAllForScope` saw the member set change between its read and its locks                                       |
+| `E_ACCESS_CONTROL_CONFLICT`        | 409  | The team changed while it was being deleted. Try again.                                 | `removeAllForScope` or `identityRoles` saw a member set change between its read and its locks                      |
 
 On SQLite, Account Kit's runner throws a plain `Error`, not a package error, when its
 `account_transaction_lock` table or row is missing; see
