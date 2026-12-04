@@ -35,6 +35,10 @@
   a repair that keeps one active owner without reactivating the suspended user; the earlier
   advice for `scope_without_owner` would have added a second owner row.
 
+- Doctor: `invitation_unknown_role` counts unexpired scoped Account Kit invitations whose role is
+  not a configured non-owner role. The roles and changing roles guides said the doctor checked
+  invitation roles; it now does.
+
 ## 0.9.1 - 2026-12-02
 
 - Require Account Kit `0.16.0` exactly. Integration tests use Account Admission `0.8.0` with

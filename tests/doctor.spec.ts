@@ -21,6 +21,40 @@ function idOf(rows: unknown[]): number {
   return Number(typeof row === 'object' && row !== null ? (row as { id: unknown }).id : row)
 }
 
+/** Account Kit's invitations table after its `add_scope_to_account_invitations` migration. */
+async function createInvitationsTable(db: TestApp['db']) {
+  await db.connection().schema.createTable('account_invitations', (table) => {
+    table.increments('id')
+    table.string('email', 254).notNullable()
+    table.string('role', 64).notNullable()
+    table.string('token_hash', 64).notNullable().unique()
+    table.timestamp('expires_at', { useTz: true, precision: 3 }).notNullable()
+    table.timestamp('created_at', { useTz: true, precision: 3 }).notNullable()
+    table.timestamp('updated_at', { useTz: true, precision: 3 }).notNullable()
+    table.string('scope', 255).notNullable().defaultTo('')
+    table.unique(['email', 'scope'])
+  })
+  let sequence = 0
+  return async (scope: string, role: string, expiresIn = { days: 1 }) => {
+    sequence++
+    const now = DateTime.utc()
+    return idOf(
+      await db
+        .table('account_invitations')
+        .returning('id')
+        .insert({
+          email: `invitee${sequence}@example.test`,
+          role,
+          token_hash: `token${sequence}`,
+          expires_at: sqlTimestamp(db, now.plus(expiresIn)),
+          created_at: sqlTimestamp(db, now),
+          updated_at: sqlTimestamp(db, now),
+          scope,
+        })
+    )
+  }
+}
+
 async function runCommand(fixture: TestApp, ...args: string[]) {
   const kernel = new Kernel(fixture.app)
   kernel.addLoader(new ListLoader([AccessControlDoctor]))
@@ -96,6 +130,7 @@ test.group('access-control:doctor (spec 17.2)', (group) => {
         'suspended_owner',
         'orphan_scope',
         'orphan_user',
+        'invitation_unknown_role',
       ]
     )
     for (const entry of report.checks)
@@ -548,6 +583,41 @@ test.group('access-control:doctor (spec 17.2)', (group) => {
       assert.equal(result.exitCode, 1, result.logs.join('\n'))
     } finally {
       await booted.db.from(booted.names.memberships).whereIn('scope_id', [alone, shared]).delete()
+    }
+  })
+
+  test('pending scoped invitations whose role an invitation cannot carry are reported', async ({
+    assert,
+  }) => {
+    const [scope, other] = await Promise.all([createScope(), createScope()])
+    await access.memberships.createFirstMember({ scopeId: scope, userId: await createUser() })
+    await access.memberships.createFirstMember({ scopeId: other, userId: await createUser() })
+    const invite = await createInvitationsTable(booted.db)
+    try {
+      const ghost = await invite(String(scope), 'ghost')
+      const owner = await invite(String(scope), 'owner')
+      const upper = await invite(String(scope), 'EDITOR')
+      await invite(String(scope), 'editor')
+      await invite('', 'ghost')
+      await invite(String(scope), 'retired', { days: -1 })
+      const report = await runDoctor({ access, db: booted.db })
+      assert.deepEqual(
+        report.checks.filter((entry) => !entry.ok),
+        [
+          {
+            name: 'invitation_unknown_role',
+            ok: false,
+            count: 3,
+            sampleIds: [ghost, owner, upper].map(String),
+          },
+        ]
+      )
+      assert.deepEqual(failing(await runDoctor({ access, db: booted.db, scope: other })), {})
+      const result = await runCommand(booted, `--scope=${scope}`)
+      assert.equal(result.exitCode, 1, result.logs.join('\n'))
+    } finally {
+      await booted.db.connection().schema.dropTableIfExists('account_invitations')
+      await booted.db.from(booted.names.memberships).whereIn('scope_id', [scope, other]).delete()
     }
   })
 

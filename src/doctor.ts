@@ -3,10 +3,12 @@ import { dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { RuntimeException } from '@adonisjs/core/exceptions'
 import type { QueryClientContract } from '@adonisjs/lucid/types/database'
+import { DateTime } from 'luxon'
 import { E_ACCESS_CONTROL_INVALID_CONFIG, E_ACCESS_CONTROL_INVALID_INPUT } from './errors.ts'
 import { requireValidKey } from './keys.ts'
 import { readTimestamp } from './kit_transaction.ts'
 import { inspectMembershipConstraints } from './membership_constraints.ts'
+import { createPendingScopedInvitationsQuery } from './kit_invitations.ts'
 import { readMembershipKeys, readMembershipTimestamp } from './membership_rows.ts'
 import type { MembershipRowReader } from './membership_rows.ts'
 import { membershipStatuses } from './membership_state.ts'
@@ -121,16 +123,24 @@ async function inspectDatabase(
     const query = client.from(`${membershipsTable} as m`)
     return scopeId === undefined ? query : query.where('m.scope_id', scopeId)
   }
-  const listSampleIds = async (query: ReturnType<QueryClientContract['from']>) => {
-    const found = await query.clone().select('m.id').orderBy('m.id', 'asc').limit(sampleLimit)
+  const listSampleIds = async (query: ReturnType<QueryClientContract['from']>, alias = 'm') => {
+    const found = await query
+      .clone()
+      .select(`${alias}.id`)
+      .orderBy(`${alias}.id`, 'asc')
+      .limit(sampleLimit)
     return found.map((row) => row.id)
   }
   // The runtime compares roles and statuses as exact strings; MySQL's default collation does
   // not, so `EDITOR` would pass `NOT IN ('editor', ...)` there and be refused at runtime.
   const formatExactColumn = (column: string) =>
     client.dialect.name === 'mysql' ? `binary ${column}` : column
-  const buildExcludedValueQuery = (column: string, values: string[]) =>
-    buildMembershipQuery().where((query) =>
+  const buildExcludedValueQuery = (
+    column: string,
+    values: string[],
+    base: ReturnType<QueryClientContract['from']> = buildMembershipQuery()
+  ) =>
+    base.where((query) =>
       query
         .whereNull(column)
         .orWhereRaw(
@@ -258,6 +268,27 @@ async function inspectDatabase(
       await listSampleIds(orphanUser),
       await countMatchingRows(orphanUser)
     )
+  )
+
+  // Pending invitations carry the role and scope their acceptance will grant. Unknown roles are
+  // checked against the roles an invitation may carry: configured roles other than the owner.
+  const buildInvitationQuery = await createPendingScopedInvitationsQuery(
+    client,
+    DateTime.utc(),
+    scopeId
+  )
+  const invitationRoles = roles.filter((role) => role !== ownerRole)
+  const unknownInvitationRole =
+    buildInvitationQuery &&
+    buildExcludedValueQuery('i.role', invitationRoles, buildInvitationQuery())
+  checks.push(
+    unknownInvitationRole
+      ? buildDoctorCheck(
+          'invitation_unknown_role',
+          await listSampleIds(unknownInvitationRole, 'i'),
+          await countMatchingRows(unknownInvitationRole)
+        )
+      : buildDoctorCheck('invitation_unknown_role', [])
   )
   checks.push(...(await checkAccountKitVersion(input)))
   return { checks }

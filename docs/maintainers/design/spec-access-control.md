@@ -1143,6 +1143,8 @@ Checks, each reported with a count and up to 20 sample ids (ids only, never name
    (`invalid_key`), read with the membership service's row reader; each row counts once.
 9. On SQLite: memberships whose readable `created_at` is not text, or that SQLite's date functions
    cannot read, so paging by instant cannot place them (`timestamp_format`).
+10. Unexpired scoped Account Kit invitations whose role is not a configured non-owner role
+    (`invitation_unknown_role`); 0 when the kit's invitations table is not installed.
 
 Exit code `0` when clean, `1` when any check reports a finding, `2` when a check could not run. `--json`
 prints `{ checks: [{ name, ok, count, sampleIds }] }`. The doctor reads one transaction snapshot
