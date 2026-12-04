@@ -102,6 +102,25 @@ function requireRoleMatrix(config: AccessControlConfig<any, any>): RoleMatrix {
   }
 }
 
+/** Assigned in the class body, where the private attachment is in reach. */
+let releaseAttachedService: (
+  access: AccessControl<any, any>,
+  service: MembershipService<any>
+) => void
+
+/**
+ * Detaches the database when `service` is still the attached one, so the same config object can
+ * be attached again. The provider calls it on shutdown; it is not part of the public API.
+ *
+ * @internal
+ */
+export function releaseAttachment(
+  access: AccessControl<any, any>,
+  service: MembershipService<any>
+): void {
+  releaseAttachedService(access, service)
+}
+
 function deepFreeze<T>(value: T): T {
   if (typeof value !== 'object' || value === null || Object.isFrozen(value)) return value
   Object.freeze(value)
@@ -143,6 +162,13 @@ export class AccessControl<
   readonly #matrix: RoleMatrix
   #attachment: Attachment<R[number]> = { kind: 'unattached' }
 
+  static {
+    releaseAttachedService = (access, service) => {
+      if (access.#attachment.kind === 'attached' && access.#attachment.service === service)
+        access.#attachment = { kind: 'unattached' }
+    }
+  }
+
   constructor(config: AccessControlConfig<R, P>) {
     this.#matrix = requireRoleMatrix(config)
     // Freeze copies, so the caller's own objects stay writable.
@@ -168,7 +194,8 @@ export class AccessControl<
   }
 
   /**
-   * Binds the database and transaction runner once. The provider calls this at boot.
+   * Binds the database and transaction runner once. The provider calls this at boot and releases
+   * the database when the application shuts down.
    *
    * @throws {RuntimeException} When the database is already attached.
    *

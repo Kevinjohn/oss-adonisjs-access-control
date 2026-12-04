@@ -7,6 +7,7 @@
 - `NODE_DEBUG=access-control:scope` names why the scope middleware or an invitation callback
   refused a key: a missing scope key, a malformed scope or user key, or a stored role outside
   `roles`. Responses are unchanged, and the lines hold no keys or membership data.
+- The provider releases its database on shutdown, so one process can boot the application again.
 
 ## 0.9.1 - 2026-12-02
 
