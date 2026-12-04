@@ -133,7 +133,8 @@ A custom authenticator must expose the exact stored user primary-key value in `c
 including its spelling for string keys. The initializer passes that user to Bouncer. With a
 case-insensitive database collation, scope middleware can resolve an alias to the stored
 membership. Generated abilities compare the Bouncer subject with the membership's stored user ID
-using a case-sensitive comparison, so the same alias fails authorization there.
+using a case-sensitive comparison for `string` keys, so the same alias fails authorization there.
+`uuid` keys compare without case, so an upper-case UUID subject matches its lower-case membership.
 
 Each ability resolves the membership when it runs, not when the Bouncer is built, so a membership
 set later in the request is seen. It returns false for no membership, a suspended membership, a

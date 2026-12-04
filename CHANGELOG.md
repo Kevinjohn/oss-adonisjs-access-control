@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Generated abilities compare `uuid` user IDs without case, so an upper-case UUID subject
+  matches its stored lower-case membership. `string` keys still compare exactly.
+
 ## 0.9.1 - 2026-12-02
 
 - Require Account Kit `0.16.0` exactly. Integration tests use Account Admission `0.8.0` with
