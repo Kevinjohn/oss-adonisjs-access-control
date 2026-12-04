@@ -35,7 +35,12 @@ import {
 import type { ScopeAccess } from './locks.ts'
 import { createInvalidCursorError, decodeCursor, encodeCursor } from './pagination.ts'
 import { isSqlite, sqliteCreatedAtInstant, toSqliteInstant } from './sqlite_instants.ts'
-import { classifyMembership, holdsOwnership, isMembershipStatus } from './membership_state.ts'
+import {
+  classifyMembership,
+  holdsOwnership,
+  isMembershipStatus,
+  membershipStatuses,
+} from './membership_state.ts'
 import { decideHistoricalRoleManagement } from './rules.ts'
 import type {
   Membership,
@@ -724,7 +729,9 @@ export class MembershipService<Role extends string = string> {
     const normalizedActor = this.#requireUserKey(input.actor.id, 'actor.id')
     const status = input.status
     if (!isMembershipStatus(status))
-      throw new E_ACCESS_CONTROL_INVALID_INPUT('access-control: status must be active or suspended')
+      throw new E_ACCESS_CONTROL_INVALID_INPUT(
+        `access-control: status must be ${membershipStatuses.join(' or ')}`
+      )
     return this.#run(input.trx, async (trx) => {
       const {
         scopeId,

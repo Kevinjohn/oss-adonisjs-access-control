@@ -1,7 +1,9 @@
 import { createHash } from 'node:crypto'
 import { readdir, readFile } from 'node:fs/promises'
 import { test } from '@japa/runner'
+import { membershipStatuses } from '../src/membership_state.ts'
 import { buildMembershipMigrationSchema } from '../src/migration_schema.ts'
+import type { MembershipStatus } from '../src/types.ts'
 import { renderMembershipsStub } from './helpers/schema.ts'
 
 const directory = new URL('../stubs/make/migration/', import.meta.url)
@@ -32,6 +34,21 @@ test.group('migration stubs: released migration bodies are immutable (spec 17.1)
       released.map((r) => r.name),
       'access_control_create_memberships'
     )
+  })
+
+  test('the memberships stub CHECK and the MembershipStatus type list the status tuple', async ({
+    assert,
+    expectTypeOf,
+  }) => {
+    const stub = await readFile(
+      new URL('access_control_create_memberships.stub', directory),
+      'utf8'
+    )
+    const check = /status \+ " in \(([^)]*)\)"/.exec(stub)
+    assert.isNotNull(check, 'the stub declares a status CHECK')
+    const listed = check![1].split(',').map((value) => value.trim().replace(/^'(.*)'$/, '$1'))
+    assert.deepEqual(listed, [...membershipStatuses])
+    expectTypeOf<(typeof membershipStatuses)[number]>().toEqualTypeOf<MembershipStatus>()
   })
 
   test('the memberships stub renders the configured names and key columns', async ({ assert }) => {
