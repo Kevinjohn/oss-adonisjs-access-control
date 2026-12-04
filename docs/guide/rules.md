@@ -73,7 +73,7 @@ target, suspended ones included.
    scope can therefore be administered by nobody but themselves.
 4. Otherwise true.
 
-`memberships.assertCanAdministerIdentity({ actorId, targetId })` loads both maps under locks and
-throws `E_ACCESS_CONTROL_FORBIDDEN` when the predicate is false. Run it immediately before the
-Account Kit operation it guards; the guarantee covers the check, not the moment between the check
-and the kit's own transaction.
+`memberships.assertCanAdministerIdentity({ actorId, targetId })` loads both maps under locks, taking
+only the target's scope locks, and throws `E_ACCESS_CONTROL_FORBIDDEN` when the predicate is false.
+Run it immediately before the Account Kit operation it guards; the guarantee covers the check, not
+the moment between the check and the kit's own transaction.

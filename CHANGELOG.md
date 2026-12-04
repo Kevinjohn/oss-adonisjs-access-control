@@ -19,6 +19,9 @@
 
 - Account deletion verifies the kit transaction on every SQLite driver.
 
+- `assertCanAdministerIdentity` locks only the target's scopes, so it no longer waits on the
+  actor's other teams.
+
 ## 0.9.1 - 2026-12-02
 
 - Require Account Kit `0.16.0` exactly. Integration tests use Account Admission `0.8.0` with

@@ -93,6 +93,15 @@ function allow(result: RuleResult): void {
 const membershipsChangedMessage =
   'access-control: memberships changed while their scopes were locked; retry'
 
+/** Roles by scope in scope-key order, keeping the first row for a scope. */
+function indexRolesByScope(memberships: Membership[]): Map<ScopeKey, string> {
+  const roles = new Map<ScopeKey, string>()
+  // Preserve the first row for a scope, even if an app-owned table lacks the unique pair.
+  for (const membership of memberships)
+    if (!roles.has(membership.scopeId)) roles.set(membership.scopeId, membership.role)
+  return new Map(sortUniqueKeys(roles.keys()).map((scopeId) => [scopeId, roles.get(scopeId)!]))
+}
+
 /**
  * Memberships of users in scopes. Ordinary operations take an `actor` and apply the rules of
  * section 3 under the locks of section 4.2; trusted operations take no actor and must not be
@@ -1055,15 +1064,6 @@ export class MembershipService<Role extends string = string> {
       // The user locks freeze both sets, but a caller's older MySQL snapshot can predate them.
       if (!haveSameKeys(lockedScopeIds, scopeIdsOf(actorMemberships, targetMemberships)))
         throw new E_ACCESS_CONTROL_CONFLICT(membershipsChangedMessage)
-      const indexRolesByScope = (memberships: Membership[]) => {
-        const roles = new Map<ScopeKey, string>()
-        // Preserve the first row for a scope, even if an app-owned table lacks the unique pair.
-        for (const membership of memberships)
-          if (!roles.has(membership.scopeId)) roles.set(membership.scopeId, membership.role)
-        return new Map(
-          sortUniqueKeys(roles.keys()).map((scopeId) => [scopeId, roles.get(scopeId)!])
-        )
-      }
       return {
         actorRoles: indexRolesByScope(
           actorMemberships.filter((membership) => membership.status === 'active')
@@ -1074,7 +1074,49 @@ export class MembershipService<Role extends string = string> {
   }
 
   /**
-   * Trusted: `identityRoles` then the identity predicate; false is `FORBIDDEN`.
+   * The roles the identity predicate reads, under the locks of 4.2: every membership of the target
+   * and the actor's active memberships in the target's scopes. Locks both users, then only the
+   * target's scopes. Throws `E_ACCESS_CONTROL_CONFLICT` when the target's memberships read before
+   * the scope locks differ from those read after.
+   */
+  async #readTargetScopeRoles(
+    trx: Trx,
+    actorId: UserKey,
+    targetId: UserKey
+  ): Promise<IdentityRoles> {
+    await lockUsers(this.#runner, trx, {
+      usersTable: this.#usersTable,
+      userIds: [actorId, targetId],
+    })
+    const targetBefore = await this.#readAll(trx, targetId)
+    const scopeIds = targetBefore.map((membership) => membership.scopeId)
+    await this.#lockReadScopes(trx, scopeIds)
+    const targetMemberships = await this.#readAllCurrent(trx, targetId)
+    const currentScopeIds = targetMemberships.map((membership) => membership.scopeId)
+    // The user lock freezes the target's set, but a caller's older MySQL snapshot can predate it.
+    if (!haveSameKeys(scopeIds, currentScopeIds))
+      throw new E_ACCESS_CONTROL_CONFLICT(membershipsChangedMessage)
+    const actorRows =
+      scopeIds.length === 0
+        ? []
+        : ((await currentRead(
+            trx,
+            this.#userMembershipsQuery(trx, actorId).whereIn('scope_id', sortUniqueKeys(scopeIds))
+          )) as Row[])
+    return {
+      actorRoles: indexRolesByScope(
+        actorRows
+          .map((row) => this.#toMembership(row))
+          .filter((membership) => membership.status === 'active')
+      ),
+      targetRoles: indexRolesByScope(targetMemberships),
+    }
+  }
+
+  /**
+   * Trusted: the identity predicate over the target's scopes; false is `FORBIDDEN`. Locks both
+   * users and only the target's scopes, which are all the predicate reads; see `identityRoles` for
+   * the maps.
    *
    * @example
    * ```ts
@@ -1091,7 +1133,7 @@ export class MembershipService<Role extends string = string> {
         trx,
         this.#requireUserKey(input.targetId, 'targetId')
       )
-      const { actorRoles, targetRoles } = await this.identityRoles({ actorId, targetId, trx })
+      const { actorRoles, targetRoles } = await this.#readTargetScopeRoles(trx, actorId, targetId)
       if (!this.#access.canAdministerIdentity(actorRoles, targetRoles, actorId === targetId))
         throw new E_ACCESS_CONTROL_FORBIDDEN()
     })
