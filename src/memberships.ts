@@ -1118,6 +1118,8 @@ export class MembershipService<Role extends string = string> {
    * users and only the target's scopes, which are all the predicate reads; see `identityRoles` for
    * the maps.
    *
+   * @throws {AggregateError} When work and cleanup both fail, or multiple cleanup steps fail in a package-owned transaction.
+   *
    * @example
    * ```ts
    * await memberships.assertCanAdministerIdentity({ actorId: 42, targetId: 43, trx })
