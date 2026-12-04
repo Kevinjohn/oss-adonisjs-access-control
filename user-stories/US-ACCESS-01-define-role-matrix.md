@@ -15,7 +15,7 @@ As an application developer, I want to declare ordered roles and permission keys
 - The reserved keys `members:list`, `members:manage` and `invitations:manage` must be declared, each mapped to a listed role.
 - Optional owner role is last and has another role below it. Users, scope and memberships table names are plain SQL identifiers; `membershipsTable` defaults to `memberships`; key types are `integer`, `string` or `uuid`.
 - The root export `defineConfig` aliases `defineAccessControl`. Unknown roles rank −1. Unknown roles or permissions make `can` false. `permissionsFor` keeps declaration order. `assignableRoles` requires members:manage and excludes higher ranks and the owner.
-- `decideManagement` (alias `canManage`) returns a decision with `allowed` and a denial code. Checks run in order for unknown roles, self-management, missing permission, protected owner and higher target rank. Equal rank can pass. `decideAssignment` (alias `canAssign`) first applies management, then rejects an unknown, owner or higher proposed role. Both are pure checks. See [rules and denial precedence](../tests/rules.spec.ts).
+- `decideManagement` (deprecated alias `canManage`) returns a decision with `allowed` and a denial code. Checks run in order for unknown roles, self-management, missing permission, protected owner and higher target rank. Equal rank can pass. `decideAssignment` (deprecated alias `canAssign`) first applies management, then rejects an unknown, owner or higher proposed role. Both are pure checks. See [rules and denial precedence](../tests/rules.spec.ts).
 
 ## User flow
 

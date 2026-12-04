@@ -1,6 +1,6 @@
 import { test } from '@japa/runner'
 import { defineAccessControl, defineConfig } from '../index.ts'
-import type { MembershipChange, PermissionKeyOf, RoleOf } from '../src/types.ts'
+import type { MembershipChange, PermissionKeyOf, RoleOf, TransactionRunner } from '../src/types.ts'
 
 test('infers permission keys, roles and membership types', ({ expectTypeOf }) => {
   const config = defineAccessControl({
@@ -128,4 +128,8 @@ test('infers permission keys, roles and membership types', ({ expectTypeOf }) =>
   type Active = NonNullable<Awaited<ReturnType<typeof config.memberships.findActive>>>
   expectTypeOf<Active['role']>().toEqualTypeOf<Role>()
   expectTypeOf<Active['status']>().toEqualTypeOf<'active'>()
+})
+
+test('a transaction runner without the deprecated source type-checks', ({ expectTypeOf }) => {
+  expectTypeOf<Omit<TransactionRunner, 'source'>>().toExtend<TransactionRunner>()
 })
