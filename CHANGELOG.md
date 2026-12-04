@@ -7,6 +7,10 @@
   `assertCanAdministerIdentity` return `E_ACCESS_CONTROL_CONFLICT` when a membership changed after
   its snapshot; retry the transaction.
 
+- The `Trx` type and the memberships guide state the locks a caller transaction may hold: on
+  PostgreSQL and MySQL, no scope row lock and no user row lock unless the operation names only
+  that user.
+
 ## 0.9.1 - 2026-12-02
 
 - Require Account Kit `0.16.0` exactly. Integration tests use Account Admission `0.8.0` with

@@ -152,11 +152,15 @@ Follow these rules:
   membership, and the `listForScope` page. In such a transaction two `createFirstMember` calls for
   one existing empty scope can both succeed, and a duplicate membership fails with the database's
   unique-key error instead of `ALREADY_MEMBER`.
-- On PostgreSQL and MySQL, do not hold a user row lock before calling in. Account Kit's
-  `authentication.withCurrent` locks the current account first; a membership change from inside
-  it that targets another user locks the users in key order and can wait on a writer that holds
-  the other user and waits for this one. Run cross-user membership changes in their own
-  transaction.
+- On PostgreSQL and MySQL, hold no scope row lock when you call an operation that locks: every
+  write, `listForScope`, `identityRoles` and `assertCanAdministerIdentity`. Hold no user row lock
+  either, unless the operation names only that one user, as in Account Kit's hooks for
+  `acceptInvitation` and `prepareAccountDeletion`. The package locks users, then scopes, in
+  ascending key order, and a lock taken earlier in another order can deadlock with a concurrent
+  change. Account Kit's `authentication.withCurrent` locks the current account first; a
+  membership change from inside it that targets another user locks the users in key order and
+  can wait on a writer that holds the other user and waits for this one. Run cross-user
+  membership changes in their own transaction.
 - On SQLite, with one application process owning one database file and a one-connection pool, a
   membership operation may run inside Account Kit's `authentication.withCurrent` when it receives
   that callback's `trx`. The kit runner takes the shared writer lock before it checks the session.
