@@ -9,6 +9,7 @@ import { isCanonicalKey, requireValidKey } from './keys.ts'
 import { readTimestamp } from './kit_transaction.ts'
 import { inspectMembershipConstraints } from './membership_constraints.ts'
 import { createPendingScopedInvitationsQuery } from './kit_invitations.ts'
+import { readOtherKitUsersTables } from './kit_users_table.ts'
 import { readMembershipKeys, readMembershipTimestamp } from './membership_rows.ts'
 import type { MembershipRowReader } from './membership_rows.ts'
 import { membershipStatuses } from './membership_state.ts'
@@ -295,6 +296,11 @@ async function inspectDatabase(
     buildInvitationQuery
       ? await checkOrphanInvitations(client, scopeConfig, buildInvitationQuery)
       : buildDoctorCheck('orphan_invitation', [])
+  )
+  // Account Kit and this package each name a users table. Two tables with the same key type
+  // would split accounts from memberships without any error.
+  checks.push(
+    buildDoctorCheck('users_table_mismatch', await readOtherKitUsersTables(client, users.table))
   )
   checks.push(...(await checkAccountKitVersion(input)))
   return { checks }

@@ -1148,6 +1148,9 @@ Checks, each reported with a count and up to 20 sample ids (ids only, never name
 11. Unexpired scoped Account Kit invitations whose scope has no row, or is not spelled exactly as
     the stored scope key (`orphan_invitation`); 0 when the kit's invitations table is not
     installed.
+12. Account Kit's `password_reset_tokens.tokenable_id` references the configured users table
+    (`users_table_mismatch`, the other tables in `sampleIds`); 0 when the kit's table is not
+    installed. It applies to the whole database when `--scope` is given.
 
 Exit code `0` when clean, `1` when any check reports a finding, `2` when a check could not run. `--json`
 prints `{ checks: [{ name, ok, count, sampleIds }] }`. The doctor reads one transaction snapshot

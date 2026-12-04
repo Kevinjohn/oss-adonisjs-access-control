@@ -29,6 +29,7 @@ uses the stored spelling, just as a membership lookup does. `--json` prints `{ "
 | `orphan_user`             | Memberships whose user row is gone.                                                                                                                                                                            |
 | `invitation_unknown_role` | Unexpired scoped Account Kit invitations whose role is null, not in `roles`, or the owner role. 0 when the kit's invitations table is not installed.                                                           |
 | `orphan_invitation`       | Unexpired scoped Account Kit invitations whose scope has no row, or is not spelled as the stored scope key (a non-canonical key, or another letter case). 0 when the kit's invitations table is not installed. |
+| `users_table_mismatch`    | Account Kit's `password_reset_tokens.tokenable_id` references another table than `users.table` (the table names are in `sampleIds`). 0 when the kit's table is not installed.                                  |
 | `account_kit_version`     | The installed Account Kit version does not satisfy the peer range this package expects.                                                                                                                        |
 
 Exit code 0 when every check is clean, 1 when a check finds rows, 2 when a check could not run

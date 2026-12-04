@@ -43,6 +43,9 @@
   row or is not spelled as the stored scope key, which scope deletion does not remove. Run the
   doctor once after upgrading to find invitations left by scopes deleted with an earlier release.
 
+- Doctor: `users_table_mismatch` reports when Account Kit's tables reference another users table
+  than `users.table`.
+
 ## 0.9.1 - 2026-12-02
 
 - Require Account Kit `0.16.0` exactly. Integration tests use Account Admission `0.8.0` with

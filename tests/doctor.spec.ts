@@ -132,6 +132,7 @@ test.group('access-control:doctor (spec 17.2)', (group) => {
         'orphan_user',
         'invitation_unknown_role',
         'orphan_invitation',
+        'users_table_mismatch',
       ]
     )
     for (const entry of report.checks)
@@ -685,6 +686,38 @@ test.group('access-control:doctor (spec 17.2)', (group) => {
       }
     } finally {
       await fixture.close()
+    }
+  })
+
+  test("Account Kit's users table is compared with the configured one", async ({ assert }) => {
+    const { db, names } = booted
+    const kitUsers = `${names.users}_kit`
+    await createParentTable(db, kitUsers, 'integer')
+    const createTokens = (users: string) =>
+      db.connection().schema.createTable('password_reset_tokens', (table) => {
+        table.increments('id')
+        table.integer('tokenable_id').unsigned().notNullable().unique()
+        table.foreign('tokenable_id').references('id').inTable(users).onDelete('CASCADE')
+        table.string('email', 254).notNullable()
+      })
+    try {
+      await createTokens(kitUsers)
+      const report = await runDoctor({ access, db })
+      const [mismatch] = report.checks.filter((entry) => !entry.ok)
+      assert.deepEqual([mismatch.name, mismatch.count], ['users_table_mismatch', 1])
+      assert.lengthOf(
+        report.checks.filter((entry) => !entry.ok),
+        1
+      )
+      assert.match(mismatch.sampleIds[0], new RegExp(`${kitUsers}$`))
+      const result = await runCommand(booted)
+      assert.equal(result.exitCode, 1, result.logs.join('\n'))
+      await db.connection().schema.dropTable('password_reset_tokens')
+      await createTokens(names.users)
+      assert.deepEqual(failing(await runDoctor({ access, db })), {})
+    } finally {
+      await db.connection().schema.dropTableIfExists('password_reset_tokens')
+      await db.connection().schema.dropTableIfExists(kitUsers)
     }
   })
 
