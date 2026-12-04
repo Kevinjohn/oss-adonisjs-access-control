@@ -108,7 +108,10 @@ export interface PrepareAccountDeletionInput {
 export interface RemoveAllForScopeInput {
   scopeId: ScopeKey
   actor?: Actor
-  /** Required: the app's transaction that deletes the scope row afterwards. */
+  /**
+   * Required: the app's transaction that deletes the scope row afterwards. The memberships and
+   * the scope's pending Account Kit invitations are deleted through it.
+   */
   trx: Trx
 }
 /** Input of `exportFor`. */

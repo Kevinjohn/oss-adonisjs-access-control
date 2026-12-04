@@ -22,6 +22,7 @@ import {
 } from './errors.ts'
 import * as errors from './errors.ts'
 import { requireValidKey } from './keys.ts'
+import { deleteScopeInvitations } from './kit_invitations.ts'
 import { readStoredParentId, resolveStoredParentId } from './stored_keys.ts'
 import { lockScope, lockScopes, lockUsers, sortUniqueKeys, haveSameKeys } from './locks.ts'
 import type { ScopeAccess } from './locks.ts'
@@ -1042,7 +1043,9 @@ export class MembershipService<Role extends string = string> {
   }
 
   /**
-   * Called by the app before deleting a scope row: removes every membership of the scope.
+   * Called by the app before deleting a scope row: removes every membership of the scope and
+   * deletes the scope's pending Account Kit invitations, so a scope key used again later admits
+   * none of the old scope's invitees. The deleted invitations emit no kit notification.
    *
    * @example
    * ```ts
@@ -1062,6 +1065,9 @@ export class MembershipService<Role extends string = string> {
       usersTable: this.#usersTable,
       userIds: before.map((membership) => membership.userId),
     })
+    // After the member users and before the scope: an acceptance holds its invitation rows while
+    // it waits for the scope row (specification 4.2).
+    await deleteScopeInvitations(trx, scopeId)
     await lockScope(this.#runner, trx, { scopeTable: this.#scopeTable, scopeId, access: 'trusted' })
     const members = await this.#listScopeMemberships(trx, scopeId)
     if (

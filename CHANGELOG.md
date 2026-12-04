@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- `removeAllForScope` also deletes the scope's pending Account Kit invitations, so a reused scope
+  key no longer admits the old team's invitees, and an address's other invitations no longer fail
+  with the deleted scope. Account Kit sends no `invitation.revoked` notification for them.
+
 ## 0.9.1 - 2026-12-02
 
 - Require Account Kit `0.16.0` exactly. Integration tests use Account Admission `0.8.0` with
