@@ -586,6 +586,10 @@ export class MembershipService<Role extends string = string> {
         throw new E_ACCESS_CONTROL_FORBIDDEN()
       const query = trx.from(this.#table).where('scope_id', scopeId)
       const createdAt = this.#createdAtColumn(trx)
+      // On SQLite the cursor carries the text the comparison reads: `strftime` rounds digits past
+      // the millisecond, so a cursor read back from the row could sort before the row itself.
+      if (isSqlite(trx))
+        query.select('*', trx.raw(`${sqliteCreatedAtInstant} as created_at_instant`))
       if (cursor) {
         const timestamp = this.#runner.readTimestamp(cursor.createdAt)
         if (!timestamp?.isValid) throw createInvalidCursorError()
@@ -601,15 +605,13 @@ export class MembershipService<Role extends string = string> {
           { column: createdAt, order: 'asc' },
           { column: 'id', order: 'asc' },
         ])
-        .limit(limit + 1)) as Row[]
+        .limit(limit + 1)) as Array<Row & { created_at_instant?: string | null }>
       const items = rows.slice(0, limit).map((row) => this.#toMembership(row))
       const last = rows.length > limit ? rows[limit - 1] : null
-      return {
-        items,
-        nextCursor: last
-          ? encodeCursor(this.#runner.readTimestamp(last.created_at)!.toUTC().toISO()!, last.id)
-          : null,
-      }
+      if (!last) return { items, nextCursor: null }
+      const lastCreatedAt =
+        last.created_at_instant ?? this.#runner.readTimestamp(last.created_at)!.toUTC().toISO()!
+      return { items, nextCursor: encodeCursor(lastCreatedAt, last.id) }
     })
   }
 

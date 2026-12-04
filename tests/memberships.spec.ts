@@ -657,6 +657,35 @@ test.group('memberships: ordinary operations (spec 5.2)', (group) => {
     )
   }).skip(testEngine !== 'sqlite', 'SQLite stores created_at as text')
 
+  test('listForScope pages past a SQLite created_at with more than millisecond digits', async ({
+    assert,
+  }) => {
+    // SQLite's strftime rounds this to .124; a cursor read back through Luxon would say .123.
+    await f.db
+      .from(f.names.memberships)
+      .where({ scope_id: scope, user_id: owner })
+      .update({ created_at: '2026-11-05T10:00:00.1236Z' })
+    await f.db
+      .from(f.names.memberships)
+      .where('scope_id', scope)
+      .whereNot('user_id', owner)
+      .update({ created_at: '2026-11-05T11:00:00.000Z' })
+    const seen: Array<number | string> = []
+    let cursor: string | null = null
+    for (let i = 0; i < 10; i++) {
+      const page = await f.memberships.listForScope({
+        actor: actor(admin),
+        scopeId: scope,
+        limit: 1,
+        cursor: cursor ?? undefined,
+      })
+      seen.push(...page.items.map((m) => m.userId))
+      cursor = page.nextCursor
+      if (!cursor) break
+    }
+    assert.deepEqual(seen, [owner, admin, editor, viewer])
+  }).skip(testEngine !== 'sqlite', 'SQLite stores created_at as text')
+
   test('a caller-supplied trx is used and rolls back with the caller', async ({ assert }) => {
     await f.runner
       .transaction(f.db, async (trx) => {
