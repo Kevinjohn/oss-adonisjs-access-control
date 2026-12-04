@@ -111,7 +111,7 @@ what this spec requires. Anything not in the manifest is not brought over.
 
 - `type: module`, `sideEffects` and `publishConfig` absent, `repository`, `keywords`
   (`adonisjs`, `authorization`, `roles`, `permissions`, `teams`, `bouncer`).
-- `files`: `build`, `!build/bin`, `!build/tests`, `README-AGENTS.md`, `SECURITY.md`, `CHANGELOG.md`.
+- `files`: `build`, `!build/bin`, `!build/tests`, `!build/examples`, `README-AGENTS.md`, `SECURITY.md`, `CHANGELOG.md`.
 - Scripts, with the same names as the siblings (commands identical unless stated below):
   `typecheck`, `lint`, `format`, `format:check`, `quick:test`, `pretest` (`pnpm lint`), `test`
   (`c8 pnpm quick:test`), `test:built-exports`, `test:consumer`, `test:pg`, `pg:start`, `pg:stop`,

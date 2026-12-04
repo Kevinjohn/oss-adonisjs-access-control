@@ -16,7 +16,7 @@ if (process.env.TEST_BUILT_EXPORTS === '1') {
     const unexpected = files.filter(
       (path) =>
         !rootFiles.includes(path) &&
-        !(path.startsWith('build/') && !/^build\/(bin|tests)\//.test(path))
+        !(path.startsWith('build/') && !/^build\/(bin|tests|examples)\//.test(path))
     )
     assert.deepEqual(unexpected, [])
     for (const path of rootFiles) assert.include(files, path)
