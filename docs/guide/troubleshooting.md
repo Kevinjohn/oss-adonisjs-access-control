@@ -93,6 +93,11 @@ migration, for each reported row:
     WHERE scope_id = 7 AND user_id = 43 AND status = 'active';
    ```
 
+   When the scope has no active member, no owner can be chosen without a reactivation. Either
+   reactivate the original owner row as a deliberate decision instead of step 1
+   (`UPDATE memberships SET status = 'active' WHERE id = 42`), or delete the team with
+   [`removeAllForScope`](../recipes/index.md#delete-a-team).
+
 3. Run the doctor: `suspended_owner`, `scope_without_owner` and `scope_with_many_owners` must be 0.
 
 ## Every scoped request answers 403
