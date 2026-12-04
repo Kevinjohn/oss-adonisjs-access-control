@@ -34,6 +34,7 @@ import {
 } from './locks.ts'
 import type { ScopeAccess } from './locks.ts'
 import { createInvalidCursorError, decodeCursor, encodeCursor } from './pagination.ts'
+import { isSqlite, sqliteCreatedAtInstant, toSqliteInstant } from './sqlite_instants.ts'
 import { classifyMembership, holdsOwnership, isMembershipStatus } from './membership_state.ts'
 import { decideHistoricalRoleManagement } from './rules.ts'
 import type {
@@ -191,12 +192,22 @@ export class MembershipService<Role extends string = string> {
     return client.from(this.#table).where({ scope_id: scopeId, user_id: userId })
   }
 
+  /** `created_at` to order and compare by: by instant on SQLite (see `sqliteCreatedAtInstant`). */
+  #createdAtColumn(client: QueryClientContract) {
+    return isSqlite(client) ? client.raw(sqliteCreatedAtInstant) : 'created_at'
+  }
+
+  /** A cursor timestamp spelled for comparing with `#createdAtColumn`. */
+  #createdAtValue(client: QueryClientContract, at: DateTime): string {
+    return isSqlite(client) ? toSqliteInstant(at) : this.#runner.sqlTimestamp(client, at)
+  }
+
   #userMembershipsQuery(client: QueryClientContract, userId: UserKey) {
     return client
       .from(this.#table)
       .where('user_id', userId)
       .orderBy([
-        { column: 'created_at', order: 'asc' },
+        { column: this.#createdAtColumn(client), order: 'asc' },
         { column: 'id', order: 'asc' },
       ])
   }
@@ -560,19 +571,20 @@ export class MembershipService<Role extends string = string> {
       if (!actor || actor.status !== 'active' || !this.#access.can(actor.role, 'members:list'))
         throw new E_ACCESS_CONTROL_FORBIDDEN()
       const query = trx.from(this.#table).where('scope_id', scopeId)
+      const createdAt = this.#createdAtColumn(trx)
       if (cursor) {
         const timestamp = this.#runner.readTimestamp(cursor.createdAt)
         if (!timestamp?.isValid) throw createInvalidCursorError()
-        const after = this.#runner.sqlTimestamp(trx, timestamp)
+        const after = this.#createdAtValue(trx, timestamp)
         query.where((sub) => {
           sub
-            .where('created_at', '>', after)
-            .orWhere((same) => same.where('created_at', after).where('id', '>', cursor.id))
+            .where(createdAt, '>', after)
+            .orWhere((same) => same.where(createdAt, after).where('id', '>', cursor.id))
         })
       }
       const rows = (await query
         .orderBy([
-          { column: 'created_at', order: 'asc' },
+          { column: createdAt, order: 'asc' },
           { column: 'id', order: 'asc' },
         ])
         .limit(limit + 1)) as Row[]

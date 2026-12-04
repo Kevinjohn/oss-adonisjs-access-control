@@ -1,6 +1,7 @@
 import { rejects } from 'node:assert/strict'
 import { test } from '@japa/runner'
 import { errors } from '../index.ts'
+import { testEngine } from './helpers/database.ts'
 import { codeOf, membershipFixture, type MembershipFixture } from './helpers/fixture.ts'
 
 test.group('memberships: ordinary operations (spec 5.2)', (group) => {
@@ -613,6 +614,48 @@ test.group('memberships: ordinary operations (spec 5.2)', (group) => {
     }
     assert.deepEqual(seen, [owner, admin, editor, viewer])
   })
+
+  test('listForScope and listForUser order SQLite created_at by instant across text formats', async ({
+    assert,
+  }) => {
+    // Lucid writes `yyyy-MM-dd HH:mm:ss`; Account Kit's sqlTimestamp writes ISO with `T`.
+    const stored = new Map([
+      [owner, '2026-11-05 09:00:00'],
+      [admin, '2026-11-05T10:00:00.000Z'],
+      [editor, '2026-11-05 15:00:00'],
+      [viewer, '2026-11-05T15:00:00.000Z'],
+    ])
+    for (const [userId, createdAt] of stored)
+      await f.db
+        .from(f.names.memberships)
+        .where({ scope_id: scope, user_id: userId })
+        .update({ created_at: createdAt })
+    const seen: Array<number | string> = []
+    let cursor: string | null = null
+    for (let i = 0; i < 10; i++) {
+      const page = await f.memberships.listForScope({
+        actor: actor(admin),
+        scopeId: scope,
+        limit: 1,
+        cursor: cursor ?? undefined,
+      })
+      seen.push(...page.items.map((m) => m.userId))
+      cursor = page.nextCursor
+      if (!cursor) break
+    }
+    assert.deepEqual(seen, [owner, admin, editor, viewer])
+    const other = await f.createScope()
+    await f.memberships.createFirstMember({ scopeId: other, userId: editor })
+    await f.db
+      .from(f.names.memberships)
+      .where({ scope_id: other, user_id: editor })
+      .update({ created_at: '2026-11-05T12:00:00.000Z' })
+    const editorMemberships = await f.memberships.listForUser(editor)
+    assert.deepEqual(
+      editorMemberships.map((m) => m.scopeId),
+      [other, scope]
+    )
+  }).skip(testEngine !== 'sqlite', 'SQLite stores created_at as text')
 
   test('a caller-supplied trx is used and rolls back with the caller', async ({ assert }) => {
     await f.runner

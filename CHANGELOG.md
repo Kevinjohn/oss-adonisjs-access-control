@@ -15,6 +15,8 @@
   key no longer admits the old team's invitees, and an address's other invitations no longer fail
   with the deleted scope. Account Kit sends no `invitation.revoked` notification for them.
 
+- On SQLite, member paging orders `created_at` by instant whatever text format a row stores.
+
 ## 0.9.1 - 2026-12-02
 
 - Require Account Kit `0.16.0` exactly. Integration tests use Account Admission `0.8.0` with

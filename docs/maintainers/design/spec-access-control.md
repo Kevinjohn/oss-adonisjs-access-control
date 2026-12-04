@@ -698,6 +698,9 @@ non-manager cannot probe membership by 404 versus 403) â†’ remaining rule rows â
   base64url JSON `[createdAt, id]` like the kit's invitation cursor **[repo]**
   `src/invitation_cursor.ts:11`. Millisecond timestamps go through the kit's
   `sqlTimestamp`/`readTimestamp`. An unreadable cursor timestamp returns `INVALID_INPUT`.
+  On SQLite, ordering and the cursor compare `strftime('%Y-%m-%dT%H:%M:%fZ', created_at)`, so
+  rows written as `yyyy-MM-dd HH:mm:ss` and as ISO 8601 page by instant; `listForUser` orders
+  the same way.
   In a single transaction it locks the actor's user row and the scope row, in that order, then
   checks the actor's membership and reads the page. A missing scope returns `FORBIDDEN`.
 - `leave` does not require the leaving member to be active; a suspended member may leave. Route `leave`
