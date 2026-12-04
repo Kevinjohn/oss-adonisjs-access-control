@@ -14,7 +14,12 @@ export type { ScopeMiddlewareOptions } from '../scope_middleware_types.ts'
 
 declare module '@adonisjs/core/http' {
   export interface HttpContext {
-    /** The active membership of `ctx.auth.user` in the route's scope, set by the scope middleware. */
+    /**
+     * The active membership of `ctx.auth.user` in the route's scope, set by the scope middleware.
+     * A snapshot read once when the middleware runs: a membership write later in the same request
+     * does not refresh it. Assign the written membership to `ctx.membership` to check abilities
+     * against it.
+     */
     membership?: Membership | null
   }
 }
