@@ -127,6 +127,11 @@ export class MembershipService<Role extends string = string> {
     return requireValidKey(this.#access.config.users.keyType, value, what)
   }
 
+  /**
+   * Runs `callback` in the caller's `trx`, or in a new transaction from the kit runner.
+   *
+   * @throws {AggregateError} When work and cleanup both fail, or multiple cleanup steps fail in a transaction from the kit runner.
+   */
   #run<T>(trx: Trx | undefined, callback: (trx: Trx) => Promise<T>): Promise<T> {
     return trx ? callback(trx) : this.#runner.transaction(this.#db, callback)
   }
@@ -520,6 +525,8 @@ export class MembershipService<Role extends string = string> {
   /**
    * Adds a user to a scope with a role the actor may assign.
    *
+   * @throws {AggregateError} When work and cleanup both fail, or multiple cleanup steps fail in a package-owned transaction.
+   *
    * @example
    * ```ts
    * const member = await memberships.add({
@@ -566,6 +573,8 @@ export class MembershipService<Role extends string = string> {
   /**
    * Changes a member's role. An unchanged role writes nothing and emits nothing. The owner
    * can migrate a historical role to a configured non-owner role.
+   *
+   * @throws {AggregateError} When work and cleanup both fail, or multiple cleanup steps fail in a package-owned transaction.
    *
    * @example
    * ```ts
@@ -624,6 +633,8 @@ export class MembershipService<Role extends string = string> {
   /**
    * Suspends or reactivates a member. An unchanged status writes nothing and emits nothing.
    * The owner can suspend members with historical roles. Reactivation requires a configured role.
+   *
+   * @throws {AggregateError} When work and cleanup both fail, or multiple cleanup steps fail in a package-owned transaction.
    *
    * @example
    * ```ts
@@ -686,6 +697,8 @@ export class MembershipService<Role extends string = string> {
   /**
    * Removes a member the actor may manage. The owner can remove members with historical roles.
    *
+   * @throws {AggregateError} When work and cleanup both fail, or multiple cleanup steps fail in a package-owned transaction.
+   *
    * @example
    * ```ts
    * await memberships.remove({ actor: { id: 42 }, scopeId: 12, userId: 43 })
@@ -730,6 +743,8 @@ export class MembershipService<Role extends string = string> {
   /**
    * A member leaves on their own, suspended or not; the owner cannot.
    *
+   * @throws {AggregateError} When work and cleanup both fail, or multiple cleanup steps fail in a package-owned transaction.
+   *
    * @example
    * ```ts
    * await memberships.leave({ scopeId: 12, userId: 43 })
@@ -758,6 +773,8 @@ export class MembershipService<Role extends string = string> {
   /**
    * The active owner transfers ownership to an active member with a configured role and
    * takes the highest non-owner role.
+   *
+   * @throws {AggregateError} When work and cleanup both fail, or multiple cleanup steps fail in a package-owned transaction.
    *
    * @example
    * ```ts
@@ -806,6 +823,8 @@ export class MembershipService<Role extends string = string> {
   /**
    * Trusted: the first member of an empty scope, as owner when owner rules are on.
    * Requires an existing user.
+   *
+   * @throws {AggregateError} When work and cleanup both fail, or multiple cleanup steps fail in a package-owned transaction.
    *
    * @example
    * ```ts
@@ -930,6 +949,8 @@ export class MembershipService<Role extends string = string> {
    * Trusted read for the identity predicate, under the transaction locks of 4.2.
    * Includes active actor memberships and all target memberships in scope-key order.
    *
+   * @throws {AggregateError} When work and cleanup both fail, or multiple cleanup steps fail in a package-owned transaction.
+   *
    * @example
    * ```ts
    * const { actorRoles, targetRoles } = await memberships.identityRoles({
@@ -981,6 +1002,8 @@ export class MembershipService<Role extends string = string> {
 
   /**
    * Trusted: `identityRoles` then the identity predicate; false is `FORBIDDEN`.
+   *
+   * @throws {AggregateError} When work and cleanup both fail, or multiple cleanup steps fail in a package-owned transaction.
    *
    * @example
    * ```ts
