@@ -22,17 +22,13 @@ export async function deleteScopeInvitations(trx: Trx, scopeId: ScopeKey): Promi
   const scope = encodeInvitationScope(scopeId)
   // Find the ids without locking, then delete by primary key. No index leads with `scope`, so on
   // MySQL a delete by scope would lock the rows of every other scope it scans.
-  const rows: Array<{ id: number }> = await trx
+  const rows: Array<{ id: number; scope: string }> = await trx
     .from(kitInvitationsTable)
     .where('scope', scope)
-    .select('id')
-  if (rows.length === 0) return
-  await trx
-    .from(kitInvitationsTable)
-    .whereIn(
-      'id',
-      rows.map((row) => row.id)
-    )
-    .where('scope', scope)
-    .delete()
+    .select('id', 'scope')
+  // The column's collation can match another scope's spelling, such as `Acme` for `acme`; keep
+  // only this scope's exact text.
+  const ids = rows.filter((row) => row.scope === scope).map((row) => row.id)
+  if (ids.length === 0) return
+  await trx.from(kitInvitationsTable).whereIn('id', ids).where('scope', scope).delete()
 }

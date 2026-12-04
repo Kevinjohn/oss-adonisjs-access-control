@@ -368,3 +368,37 @@ test('removeAllForScope skips an invitations table without the scope column', as
     await f.cleanup()
   }
 })
+
+test('removeAllForScope keeps invitations to a scope that differs only in case', async ({
+  assert,
+}) => {
+  const f = await membershipFixture({ keyType: 'integer', scopeKeyType: 'string' })
+  try {
+    // Case-sensitive scope keys, and an invitations column that compares without case.
+    await f.db.connection().schema.createTable('account_invitations', (table) => {
+      table.increments('id')
+      table.string('email', 254).notNullable()
+      table.specificType('scope', 'varchar(254) collate nocase').notNullable()
+    })
+    await f.db.table(f.names.scope).insert([
+      { id: 'acme', name: 'acme' },
+      { id: 'Acme', name: 'Acme' },
+    ])
+    await f.db.table('account_invitations').insert([
+      { email: 'lower@example.com', scope: 'acme' },
+      { email: 'upper@example.com', scope: 'Acme' },
+    ])
+    await f.runner.transaction(f.db, async (trx) => {
+      await f.memberships.removeAllForScope({ scopeId: 'acme', trx })
+      await trx.from(f.names.scope).where('id', 'acme').delete()
+    })
+    const left = await f.db.from('account_invitations').select('email').orderBy('id')
+    assert.deepEqual(
+      left.map((row) => row.email),
+      ['upper@example.com']
+    )
+  } finally {
+    await f.db.connection().schema.dropTableIfExists('account_invitations')
+    await f.cleanup()
+  }
+}).skip(testEngine !== 'sqlite', 'SQLite declares a NOCASE column')
