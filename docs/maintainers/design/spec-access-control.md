@@ -527,6 +527,15 @@ it) and, before reading memberships:
 row → package user rows (ascending) → scope rows (ascending) → membership rows. **[repo]** kit
 `src/invitations.ts:173-175` ("Lock order: inviter, invitation, then whatever the application locks"),
 `src/account_deletion.ts:22-31`. Re-locking a row already held in the same transaction is safe.
+Scope deletion (5.5) is the one package operation that writes kit invitation rows: it locks the
+member user rows, then deletes the scope's invitation rows, then locks the scope row. Every kit flow
+that holds an invitation row already holds, or has just created, each package user row it then
+locks (kit `src/invitations.ts:81`, `src/activation_claim.ts:25-27`), and a send, resend or revoke
+locks its inviter or managing member first, so this order waits on them without a cycle. Deleting
+after the scope lock would deadlock with an acceptance that holds the row and waits for the scope.
+One race remains on MySQL: an operator reissue for the same address and scope locks no user and
+deletes through the `(email, scope)` index while scope deletion deletes by primary key, so InnoDB
+can roll one of the two back with a deadlock error. Nothing is lost; retry the transaction.
 
 **Ascending** means code-unit order of `String(key)` for every multi-row lock sequence in this
 package, for every key type (so integer keys sort as strings: `'10'` before `'9'`). This matches the
@@ -712,6 +721,12 @@ immediately before deleting its scope row:
    those user rows ascending, lock the scope row, then re-read the members through `trx`. If the
    member set differs, throw `E_ACCESS_CONTROL_CONFLICT` (409) without locking any further rows; the
    app retries the whole transaction.
+   Between the user locks and the scope lock, delete the scope's pending Account Kit invitations
+   (the `account_invitations` rows whose `scope` is the stored key text): select their ids without
+   locking, then delete by id. Skip this when the table or its `scope` column is not installed. The
+   kit emits no `invitation.revoked` notification for them. Without this, a scope created later
+   with the same key would admit the deleted scope's invitees, and an address's other invitations
+   would fail with it.
 2. Delete every membership, emitting `membership.removed` with `reason: 'scope_deleted'` and
    `actorId` from `actor` (or null).
 3. Authorization of who may delete a team is the app's; the package does not check it.
