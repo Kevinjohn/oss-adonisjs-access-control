@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Generated abilities compare `uuid` user IDs without case, so an upper-case UUID subject
+  matches its stored lower-case membership. `string` keys still compare exactly.
+- `NODE_DEBUG=access-control:scope` names why the scope middleware or an invitation callback
+  refused a key: a missing scope key, a malformed scope or user key, or a stored role outside
+  `roles`. Responses are unchanged, and the lines hold no keys or membership data.
+- The provider releases its database on shutdown, so one process can boot the application again.
+
 - On MySQL, membership decisions read the latest committed rows even in a transaction the
   application started with `db.transaction()`. In such a transaction `identityRoles`,
   `assertCanAdministerIdentity` and `prepareAccountDeletion` return `E_ACCESS_CONTROL_CONFLICT`

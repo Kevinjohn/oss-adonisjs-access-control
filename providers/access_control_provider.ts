@@ -1,5 +1,5 @@
 import type { ApplicationService } from '@adonisjs/core/types'
-import { AccessControl } from '../src/define.ts'
+import { AccessControl, releaseAttachment } from '../src/define.ts'
 import { InvalidArgumentsException } from '@adonisjs/core/exceptions'
 import { createKitRunner } from '../src/kit_transaction.ts'
 
@@ -8,6 +8,9 @@ import { createKitRunner } from '../src/kit_transaction.ts'
  * singleton with the database attached, and resolves it at boot so a bad config fails early.
  */
 export default class AccessControlProvider {
+  /** Releases the database this provider attached; set once the binding resolves. */
+  #release?: () => void
+
   constructor(protected app: ApplicationService) {}
 
   /** Bind `AccessControl` under `access_control.manager` as a lazy singleton. */
@@ -19,13 +22,25 @@ export default class AccessControlProvider {
           'access-control: config/access_control.ts must export the result of defineConfig()'
         )
       const db = await resolver.make('lucid.db')
-      return config.attach(db, createKitRunner(db))
+      const access = config.attach(db, createKitRunner(db))
+      const service = access.memberships
+      this.#release = () => releaseAttachment(access, service)
+      return access
     })
   }
 
   /** Resolve the instance at boot and fail when `config/access_control.ts` is missing or invalid. */
   async boot(): Promise<void> {
     await this.app.container.make('access_control.manager')
+  }
+
+  /**
+   * Release the database this provider attached, so the process can boot the application again
+   * with the same `config/access_control.ts` module.
+   */
+  shutdown(): void {
+    this.#release?.()
+    this.#release = undefined
   }
 }
 

@@ -7,6 +7,7 @@ import { InvalidArgumentsException } from '@adonisjs/core/exceptions'
 import app from '@adonisjs/core/services/app'
 import type { AccountUser, Trx } from '@kevinjohn/adonisjs-account-kit'
 import type { AccessControl } from './define.ts'
+import { debugScope } from './debug.ts'
 import { E_ACCESS_CONTROL_INVALID_INPUT, E_ACCESS_CONTROL_SCOPE_NOT_FOUND } from './errors.ts'
 import { isCanonicalKey } from './keys.ts'
 import type { Membership, UserKey } from './types.ts'
@@ -98,11 +99,11 @@ async function getActiveMembership(
     )
     return membership !== null && membership.status === 'active' ? membership : null
   } catch (error) {
-    if (
-      error instanceof E_ACCESS_CONTROL_INVALID_INPUT ||
-      error instanceof E_ACCESS_CONTROL_SCOPE_NOT_FOUND
-    )
+    if (error instanceof E_ACCESS_CONTROL_INVALID_INPUT) {
+      debugScope('invitation callback refused: %s', error.message)
       return null
+    }
+    if (error instanceof E_ACCESS_CONTROL_SCOPE_NOT_FOUND) return null
     throw error
   }
 }
