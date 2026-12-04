@@ -100,7 +100,7 @@ async function getActiveMembership(
     return membership !== null && membership.status === 'active' ? membership : null
   } catch (error) {
     if (error instanceof E_ACCESS_CONTROL_INVALID_INPUT) {
-      debugScope('invitation callback denied the actor: %s', error.message)
+      debugScope('invitation callback refused: %s', error.message)
       return null
     }
     if (error instanceof E_ACCESS_CONTROL_SCOPE_NOT_FOUND) return null

@@ -906,9 +906,6 @@ test('NODE_DEBUG=access-control:scope names an actor key the invitation callback
     'access-control:scope'
   )
   assert.equal(result.code, 0, result.text)
-  assert.include(
-    result.text,
-    'invitation callback denied the actor: access-control: userId must be'
-  )
+  assert.include(result.text, 'invitation callback refused: access-control: userId must be')
   assert.notInclude(result.text, 'actor-key-zz9')
 }).timeout(30_000)
