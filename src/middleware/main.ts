@@ -52,6 +52,7 @@ export default class ScopeMiddleware {
     try {
       membership = await access.memberships.findActive(scopeId as never, user.id as never)
     } catch (error) {
+      // Protects scope existence and membership and role state: these refusals are 403 too.
       if (
         error instanceof E_ACCESS_CONTROL_INVALID_INPUT ||
         error instanceof E_ACCESS_CONTROL_UNKNOWN_ROLE
