@@ -2,6 +2,8 @@
 
 Source baseline is Access Control `eb8da8fea705197836201ce02fa07323420e18f5` (v0.9.1) with its declared Account Kit v0.16.0 peer at `354d2c10ce6b8c2fb1125003dab86ccbacbc2328`. The 31 stories cover package actions. Each story records the configuration and host integration its availability depends on.
 
+For issue #263, [US-ACCESS-10](US-ACCESS-10-accept-invitation.md) was rechecked against Access Control prep head `9a0d59ce851aef1c192621db12ef89aa8f089cfb` and Account Kit `a9405ec295f9375bdd28c70644a2abfab6c0794f`; the other stories remain at the catalogue baseline above.
+
 ## Index
 
 | Story                                                            | Action                                            | Status   |
