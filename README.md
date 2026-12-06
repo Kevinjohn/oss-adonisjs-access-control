@@ -31,7 +31,7 @@ and ad-hoc owner-transfer locks across controllers, you declare your role ladder
 
 ## Install
 
-Requires Node.js 24+, AdonisJS 7, Lucid 22, Bouncer 4 and Account Kit `0.16.0`
+Requires Node.js 24+, AdonisJS 7, Lucid 22, Bouncer 4 and Account Kit `0.17.0`
 ([0.9.1 release notes](https://github.com/Kevinjohn/oss-adonisjs-access-control/releases/tag/v0.9.1)):
 
 ```sh
@@ -86,7 +86,7 @@ Handle refusals via `errors` (`import { errors } from '@kevinjohn/adonisjs-acces
 
 | Package                                                                                                | Role                                                                |
 | ------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------- |
-| [Account Kit](https://github.com/Kevinjohn/oss-adonisjs-account-kit)                                   | Core account lifecycle (required peer `0.16.0`)                     |
+| [Account Kit](https://github.com/Kevinjohn/oss-adonisjs-account-kit)                                   | Core account lifecycle (required peer `0.17.0`)                     |
 | [Account Admission](https://github.com/Kevinjohn/oss-adonisjs-account-admission)                       | Domain allowlists, invitation evidence and approval queues          |
 | **Access Control**                                                                                     | Team memberships, ranked roles and Bouncer abilities (this package) |
 | [Confirm Action with Password](https://github.com/Kevinjohn/oss-adonisjs-confirm-action-with-password) | Step-up password confirmation for sensitive operations              |
