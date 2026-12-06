@@ -39,9 +39,9 @@ flowchart TD
     I --> N{"Any more matched invitations?"}
     N -->|Yes| D
     N -->|No| K["Transaction commits: account and any membership exist"]
-    I -->|Callback throws| X["Transaction restores the account, membership and invitation link"]
+    I -->|Callback throws| X["Transaction rolls back: no new account or membership, and the invitation link stays pending"]
     X -->|Direct token acceptance| R["Resolve the callback failure and retry the same invitation link"]
-    X -->|Matched invitation flow| S["Rollback the new social account or the current activation/reset step"]
+    X -->|Matched invitation flow| S["The new social account or the current activation or reset step is rolled back"]
     R --> B
 ```
 
@@ -64,7 +64,7 @@ flowchart TD
     C --> F
     B -->|Yes| D["validate canonical scope key"]
     D --> E["memberships.acceptInvitation requires same trx; validate role and stored spelling, lock user then scope, refuse duplicate or empty owner-enabled scope, insert and emit membership.invitation_accepted"]
-    D -->|Invalid key| X["Kit rolls back transaction writes, account, memberships and invitation consumption"]
+    D -->|Invalid key| X["Kit rolls back account changes, membership writes and invitation-token consumption"]
     E -->|Error| X
     E --> F["run optional host callback"]
     F -->|Callback throws| W["Kit rolls back account changes, membership writes and invitation-token consumption"]
