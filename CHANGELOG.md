@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.10.0 - 2026-12-06
+
 - Require Account Kit `0.17.0` exactly. Integration tests use Account Admission `0.10.0` with
   the matching Kit peer.
 

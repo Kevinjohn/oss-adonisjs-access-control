@@ -16,7 +16,7 @@ shows these roles and team routes in a bearer-token app.
 ## 1. Install and configure
 
 ```sh
-pnpm add https://github.com/Kevinjohn/oss-adonisjs-access-control/releases/download/v0.9.1/kevinjohn-adonisjs-access-control-0.9.1.tgz
+pnpm add https://github.com/Kevinjohn/oss-adonisjs-access-control/releases/download/v0.10.0/kevinjohn-adonisjs-access-control-0.10.0.tgz
 node ace configure @kevinjohn/adonisjs-access-control --scope-table=teams
 ```
 
