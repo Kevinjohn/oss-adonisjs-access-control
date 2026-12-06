@@ -155,7 +155,7 @@ test.group('Account Kit callbacks wired in config/account_kit.ts', () => {
 
 test.group('Scoped invitations through Account Kit', () => {
   /** The consumer's kit with deliveries captured instead of thrown, and no credential policy. */
-  async function kitCapturingLinks() {
+  async function kitCapturingLinks(options: { failAfterMembership?: boolean } = {}) {
     const { AccountKit, defineConfig } = await import('@kevinjohn/adonisjs-account-kit')
     const { createAccountKitConfig } = await import('#config/account_kit')
     const kitConfig = createAccountKitConfig()
@@ -172,6 +172,23 @@ test.group('Scoped invitations through Account Kit', () => {
         accountActivationProvision: capture,
       },
       onCredentialsChangedTransaction: async () => {},
+      onInvitationAccepted: options.failAfterMembership
+        ? async (user, invitation, trx) => {
+            await kitConfig.onInvitationAccepted!(user, invitation, trx)
+            const createdMemberships = await accessControl.memberships.listForUser(user.id, trx)
+            if (
+              !createdMemberships.some(
+                (membership) =>
+                  String(membership.scopeId) === invitation.scope &&
+                  membership.role === invitation.role
+              )
+            )
+              throw new Error(
+                'consumer test expected the invited membership before callback failure'
+              )
+            throw new Error('consumer test failure after membership creation')
+          }
+        : kitConfig.onInvitationAccepted,
     })
     const kit = new AccountKit({
       config: await config.resolver(app),
@@ -218,6 +235,53 @@ test.group('Scoped invitations through Account Kit', () => {
     )
     // The second invitation was consumed by the same acceptance.
     assert.isNull(await kit.invitations.inspect({ token: tokens[1] }))
+  })
+
+  test('a callback failure after membership creation rolls back acceptance and allows retry', async ({
+    assert,
+  }) => {
+    const { kit: failingKit, lastToken } = await kitCapturingLinks({ failAfterMembership: true })
+    const owner = await createUser('rollback-inviter@example.com')
+    const scopeId = await createTeam('Invitation rollback')
+    await accessControl.memberships.createFirstMember({ scopeId, userId: owner.id })
+    await failingKit.invitations.send({
+      actorId: owner.id,
+      email: 'rollback-invitee@example.com',
+      role: 'editor',
+      scope: String(scopeId),
+    })
+    const token = lastToken()
+
+    await assert.rejects(
+      () => failingKit.invitations.accept({ token, password: 'rollback-password-1' }),
+      /consumer test failure after membership creation/
+    )
+    assert.isNull(await db.from('users').where('email', 'rollback-invitee@example.com').first())
+    const membershipsAfterFailure = await db.from('memberships').where('scope_id', scopeId)
+    assert.deepEqual(
+      membershipsAfterFailure.map((membership) => [
+        String(membership.user_id),
+        membership.role,
+        membership.status,
+      ]),
+      [[String(owner.id), 'owner', 'active']]
+    )
+    const pendingInvitation = await failingKit.invitations.inspect({ token })
+    assert.isNotNull(pendingInvitation)
+
+    const { kit } = await kitCapturingLinks()
+    const user = await kit.invitations.accept({ token, password: 'rollback-password-1' })
+    const retriedMemberships = await accessControl.memberships.listForUser(user.id)
+    assert.deepEqual(
+      retriedMemberships.map((membership) => [
+        String(membership.scopeId),
+        membership.role,
+        membership.status,
+      ]),
+      [[String(scopeId), 'editor', 'active']]
+    )
+    const consumedInvitation = await kit.invitations.inspect({ token })
+    assert.isNull(consumedInvitation)
   })
 
   test('a self-registered user with a pending scoped invitation joins the team on activation', async ({
