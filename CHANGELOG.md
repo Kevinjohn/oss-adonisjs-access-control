@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Require Account Kit `0.17.0` exactly. Integration tests use Account Admission `0.10.0` with
+  the matching Kit peer.
+
 - The package no longer ships `build/examples/adopting/copy_memberships.d.ts`, a declaration
   emitted from a test-only example.
 
