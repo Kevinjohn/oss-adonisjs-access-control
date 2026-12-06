@@ -50,4 +50,4 @@ flowchart TD
     H -->|Follow-up fails| I["Error propagates; account remains deleted"]
 ```
 
-**Code references:** [Account Kit actor confirmation](https://github.com/Kevinjohn/oss-adonisjs-account-kit/blob/354d2c10ce6b8c2fb1125003dab86ccbacbc2328/src/actor_confirmation.ts), [callback](../src/account_kit_callbacks.ts), [callback options](../src/account_kit_types.ts), [prepareAccountDeletion](../src/memberships.ts), [Account Kit deletion](https://github.com/Kevinjohn/oss-adonisjs-account-kit/blob/354d2c10ce6b8c2fb1125003dab86ccbacbc2328/src/account_deletion.ts).
+**Code references:** [Account Kit actor confirmation](https://github.com/Kevinjohn/oss-adonisjs-account-kit/blob/bb9864169f417e6fb35066b3293470741024aa37/src/actor_confirmation.ts), [callback](../src/account_kit_callbacks.ts), [callback options](../src/account_kit_types.ts), [prepareAccountDeletion](../src/memberships.ts), [Account Kit deletion](https://github.com/Kevinjohn/oss-adonisjs-account-kit/blob/bb9864169f417e6fb35066b3293470741024aa37/src/account_deletion.ts).

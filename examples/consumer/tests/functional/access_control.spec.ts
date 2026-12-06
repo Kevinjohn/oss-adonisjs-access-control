@@ -204,6 +204,27 @@ test.group('Scoped invitations through Account Kit', () => {
     return Number(typeof team === 'object' ? team.id : team)
   }
 
+  test('the sample mounts no managed invitation route, so acceptance stays on the kit service', async ({
+    assert,
+  }) => {
+    // Mounting Account Kit's managed invitations would move acceptance to
+    // POST <prefix>/auth/invitations/accept with the token in the body; this sample calls
+    // kit.invitations directly instead.
+    const { default: router } = await import('@adonisjs/core/services/router')
+    const routes = Object.values(router.toJSON()).flat()
+    assert.isNotEmpty(routes)
+    assert.deepEqual(
+      routes
+        .filter(
+          (route) =>
+            /(^|\.)auth\.invitation\./.test(route.name ?? '') ||
+            /\/auth\/invitations\//.test(route.pattern)
+        )
+        .map((route) => route.name ?? route.pattern),
+      []
+    )
+  })
+
   test('one address invited to two teams gets both memberships on acceptance, in scope order', async ({
     assert,
   }) => {
