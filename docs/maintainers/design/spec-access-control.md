@@ -259,15 +259,15 @@ changelog, packs, and publishes the prerelease with the SHA-256.
 
 ### 1.12 Peer dependencies
 
-| Package                           | Range                                       | Optional |
-| --------------------------------- | ------------------------------------------- | -------- |
-| `@adonisjs/core`                  | `^7.0.0`                                    | no       |
-| `@adonisjs/lucid`                 | `^22.4.2`                                   | no       |
-| `@adonisjs/bouncer`               | `^4.0.0`                                    | no       |
-| `@adonisjs/auth`                  | `^10.0.0`                                   | no       |
-| `luxon`                           | `^3.4.4` (the Luxon peer of Lucid `22.4.2`) | no       |
-| `@kevinjohn/adonisjs-account-kit` | `0.17.0`                                    | no       |
-| `typescript`                      | `^5.9.3 \|\| ^6.0.3`                        | yes      |
+| Package                           | Range                | Optional |
+| --------------------------------- | -------------------- | -------- |
+| `@adonisjs/core`                  | `^7.0.0`             | no       |
+| `@adonisjs/lucid`                 | `^22.4.2`            | no       |
+| `@adonisjs/bouncer`               | `^4.0.0`             | no       |
+| `@adonisjs/auth`                  | `^10.0.0`            | no       |
+| `luxon`                           | `^3.0.0`             | no       |
+| `@kevinjohn/adonisjs-account-kit` | `0.17.2`             | no       |
+| `typescript`                      | `^5.9.3 \|\| ^6.0.3` | yes      |
 
 ### 1.13 Template manifest
 

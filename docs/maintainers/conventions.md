@@ -27,9 +27,9 @@ Assembler 8.0.0 with Core 7.0.0 and Lucid 22.4.2 on 2026-11-22. The dev dependen
 the newer range to test against. Public aliases resolve to the same
 implementation and preserve the original imports; `./scope_middleware` is an alias of `./middleware`.
 
-The `luxon` peer floor is `^3.4.4`, the Luxon peer of Lucid `22.4.2`, which is the Lucid floor. The
-packed floor consumer installs `luxon 3.4.4`. Decided on 2026-11-15 under the owner's delegation;
-specification section 1.12 matches.
+The direct `luxon` peer floor is `^3.0.0`, matching the oldest release supported by the APIs used
+here. Lucid `22.4.2` independently requires Luxon `^3.4.4`, so a compatible host still needs at
+least that version. The packed floor consumer installs `luxon 3.4.4` to satisfy Lucid.
 
 ## Architecture and boundaries
 
