@@ -169,16 +169,16 @@ function requireOwnerDemotedTo(
   return below[0]
 }
 
-/** The `roleRanks` objects of resolved configurations, so a spread of `config` can be recognised. */
-const resolvedRoleRanks = new WeakSet<object>()
-
 /**
  * The ranks of the configured roles. A spread of a resolved `config` carries its `roleRanks`
  * beside the ordered list; when both describe the same roles in the same order, the ranks keep
  * peers on one tier. Any other `roles` value replaces them, and a `roleRanks` key that no
  * instance produced is ignored.
  */
-function requireRoles(config: AccessControlConfig<any, any>): Map<string, number> {
+function requireRoles(
+  config: AccessControlConfig<any, any>,
+  resolvedRoleRanks: WeakSet<object>
+): Map<string, number> {
   const roles: unknown = config.roles
   const roleRanks: unknown = (config as { roleRanks?: unknown }).roleRanks
   if (Array.isArray(roles) && isPlainObject(roleRanks) && resolvedRoleRanks.has(roleRanks)) {
@@ -191,11 +191,14 @@ function requireRoles(config: AccessControlConfig<any, any>): Map<string, number
 }
 
 /** Validation per specification 2.3; returns the matrix the rules read and the demotion role. */
-function requireRoleMatrix(config: AccessControlConfig<any, any>): {
+function requireRoleMatrix(
+  config: AccessControlConfig<any, any>,
+  resolvedRoleRanks: WeakSet<object>
+): {
   matrix: RoleMatrix
   ownerDemotedTo: string | undefined
 } {
-  const ranks = requireRoles(config)
+  const ranks = requireRoles(config, resolvedRoleRanks)
   const roles = Object.freeze([...ranks.keys()])
   const permissions: unknown = config.permissions
   if (typeof permissions !== 'object' || permissions === null)
@@ -287,6 +290,8 @@ export class AccessControl<
   const R extends RoleInput = RoleInput,
   const P extends PermissionMap<string> = PermissionMap<RoleNameOf<R>>,
 > {
+  /** The `roleRanks` objects of resolved configurations, so a spread of `config` is recognised. */
+  static readonly #resolvedRoleRanks = new WeakSet<object>()
   /** The validated, frozen configuration. */
   readonly config: ResolvedAccessControlConfig<R, P>
   /** Roles, lowest rank first; a tiered map is listed by tier, in declaration order within one. */
@@ -310,11 +315,11 @@ export class AccessControl<
   }
 
   constructor(config: AccessControlConfig<R, P>) {
-    const { matrix, ownerDemotedTo } = requireRoleMatrix(config)
+    const { matrix, ownerDemotedTo } = requireRoleMatrix(config, AccessControl.#resolvedRoleRanks)
     this.#matrix = matrix
     // Without a prototype, so a stored role such as `constructor` reads as no rank.
     const roleRanks = Object.assign(Object.create(null), Object.fromEntries(matrix.roleRanks))
-    resolvedRoleRanks.add(roleRanks)
+    AccessControl.#resolvedRoleRanks.add(roleRanks)
     // Freeze copies, so the caller's own objects stay writable.
     this.config = deepFreeze({
       ...config,
