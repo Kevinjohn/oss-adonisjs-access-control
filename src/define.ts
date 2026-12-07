@@ -169,15 +169,19 @@ function requireOwnerDemotedTo(
   return below[0]
 }
 
+/** The `roleRanks` objects of resolved configurations, so a spread of `config` can be recognised. */
+const resolvedRoleRanks = new WeakSet<object>()
+
 /**
- * The ranks of the configured roles. A spread of a resolved `config` carries `roleRanks` beside
- * the ordered list; when both describe the same roles in the same order, the ranks keep peers on
- * one tier. Any other `roles` value replaces them.
+ * The ranks of the configured roles. A spread of a resolved `config` carries its `roleRanks`
+ * beside the ordered list; when both describe the same roles in the same order, the ranks keep
+ * peers on one tier. Any other `roles` value replaces them, and a `roleRanks` key that no
+ * instance produced is ignored.
  */
 function requireRoles(config: AccessControlConfig<any, any>): Map<string, number> {
   const roles: unknown = config.roles
   const roleRanks: unknown = (config as { roleRanks?: unknown }).roleRanks
-  if (Array.isArray(roles) && isPlainObject(roleRanks)) {
+  if (Array.isArray(roles) && isPlainObject(roleRanks) && resolvedRoleRanks.has(roleRanks)) {
     const ranks = requireRoleRanks(roleRanks)
     const names = [...ranks.keys()]
     if (names.length === roles.length && names.every((name, index) => name === roles[index]))
@@ -308,12 +312,14 @@ export class AccessControl<
   constructor(config: AccessControlConfig<R, P>) {
     const { matrix, ownerDemotedTo } = requireRoleMatrix(config)
     this.#matrix = matrix
+    // Without a prototype, so a stored role such as `constructor` reads as no rank.
+    const roleRanks = Object.assign(Object.create(null), Object.fromEntries(matrix.roleRanks))
+    resolvedRoleRanks.add(roleRanks)
     // Freeze copies, so the caller's own objects stay writable.
     this.config = deepFreeze({
       ...config,
       roles: matrix.roles,
-      // Without a prototype, so a stored role such as `constructor` reads as no rank.
-      roleRanks: Object.assign(Object.create(null), Object.fromEntries(matrix.roleRanks)),
+      roleRanks,
       ownerDemotedTo,
       users: { ...config.users },
       scope: { ...config.scope },

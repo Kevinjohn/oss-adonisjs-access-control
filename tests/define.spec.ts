@@ -306,6 +306,16 @@ test.group('defineAccessControl: tiered roles and explicit grants (#265)', () =>
     const inverted = defineAccessControl(input)
     assert.deepEqual([...inverted.roles], listed)
     assert.equal(inverted.rank('billing'), listed.indexOf('billing'))
+    // A roleRanks key that no instance produced is not read, valid or not.
+    for (const stray of [
+      { viewer: 0, auditor: 0, billing: 0, editor: 0, admin: 0, owner: 1 },
+      {},
+    ]) {
+      const strayInput = { ...tiered, roles: original.roles, roleRanks: stray }
+      const ac = defineAccessControl(strayInput)
+      assert.deepEqual([...ac.roles], listed)
+      assert.equal(ac.rank('editor'), listed.indexOf('editor'))
+    }
     const extended = defineAccessControl({
       ...original.config,
       ownerRole: undefined,
