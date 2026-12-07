@@ -364,7 +364,7 @@ test.group('defineAccessControl: tiered roles and explicit grants (#265)', () =>
       assertInvalidConfig(
         assert,
         invalid({ roles: { viewer: rank, owner: 1 } }),
-        new RegExp(`role "viewer" has rank ${shown}; a rank must be a non-negative integer`)
+        new RegExp(`roles\\.viewer has rank ${shown}; a rank must be a non-negative integer`)
       )
   })
 

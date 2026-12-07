@@ -80,7 +80,7 @@ function requireRoleRanks(roles: unknown): Map<string, number> {
     if (ranks.has(role)) throw createInvalidConfigError(`duplicate role "${role}"`)
     if (typeof roleRank !== 'number' || !Number.isSafeInteger(roleRank) || roleRank < 0)
       throw createInvalidConfigError(
-        `role "${role}" has rank ${describeValue(roleRank)}; a rank must be a non-negative integer`
+        `roles.${role} has rank ${describeValue(roleRank)}; a rank must be a non-negative integer`
       )
     ranks.set(role, roleRank)
   }

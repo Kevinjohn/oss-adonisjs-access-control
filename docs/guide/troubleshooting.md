@@ -30,7 +30,7 @@ raise `E_ACCESS_CONTROL_INVALID_CONFIG` at read time.
 | `role name ... must match ^[a-z][a-z0-9_-]*$` or `duplicate ...` | Use unique lower-case names of up to 32 characters.                                |
 | `resource name ...` or `action name ...`                         | Use names matching `^[a-z][a-zA-Z0-9]*$`.                                          |
 | `permission resource:action names ..., not a role`               | Name a role from `roles` as the key's lowest role.                                 |
-| `role ... has rank ...`                                          | Give each role in a `roles` map a non-negative integer tier.                       |
+| `roles.<role> has rank ...`                                      | Give each role in a `roles` map a non-negative integer tier.                       |
 | `... which shares its rank with ...`                             | List the roles that hold the key instead of naming one role on a shared tier.      |
 | `permission ... must name a role or list at least one role`      | Give the key a role name or a non-empty list of roles.                             |
 | `permission ... lists ... twice`                                 | Name each role once in the key's list.                                             |
