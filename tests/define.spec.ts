@@ -85,12 +85,12 @@ test.group('defineAccessControl: boot validation (spec 2.3)', () => {
     assertInvalidConfig(
       assert,
       invalid({ roles: ['viewer', 'editor', 'viewer', 'owner'] }),
-      /duplicate.*viewer/
+      /roles: duplicate role "viewer"/
     )
   })
 
   test('2.3.1 rejects a role name that fails the pattern or is too long', ({ assert }) => {
-    assertInvalidConfig(assert, invalid({ roles: ['Viewer', 'owner'] }), /role name "Viewer"/)
+    assertInvalidConfig(assert, invalid({ roles: ['Viewer', 'owner'] }), /roles: role name "Viewer"/)
     assertInvalidConfig(assert, invalid({ roles: ['view er', 'owner'] }), /role name "view er"/)
     assertInvalidConfig(assert, invalid({ roles: ['1st', 'owner'] }), /role name "1st"/)
     assertInvalidConfig(

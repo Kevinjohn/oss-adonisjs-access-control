@@ -75,9 +75,9 @@ function requireRoleRanks(roles: unknown): Map<string, number> {
   for (const [role, roleRank] of entries) {
     if (typeof role !== 'string' || !rolePattern.test(role) || role.length > 32)
       throw createInvalidConfigError(
-        `role name ${describeValue(role)} must match ^[a-z][a-z0-9_-]*$ and be at most 32 characters`
+        `roles: role name ${describeValue(role)} must match ^[a-z][a-z0-9_-]*$ and be at most 32 characters`
       )
-    if (ranks.has(role)) throw createInvalidConfigError(`duplicate role "${role}"`)
+    if (ranks.has(role)) throw createInvalidConfigError(`roles: duplicate role "${role}"`)
     if (typeof roleRank !== 'number' || !Number.isSafeInteger(roleRank) || roleRank < 0)
       throw createInvalidConfigError(
         `roles.${role} has rank ${describeValue(roleRank)}; a rank must be a non-negative integer`

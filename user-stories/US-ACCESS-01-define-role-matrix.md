@@ -3,7 +3,7 @@
 As an application developer, I want to declare ordered roles and permission keys so that permission names and role rules stay consistent across the application.
 
 **Status:** Current
-**Access:** Application config author declares a non-empty ordered role list and maps permission keys to roles.
+**Access:** Application config author declares a non-empty ordered role list, or a map of roles to tiers, and maps permission keys to roles.
 **Entry:** `config/access_control.ts` calls `defineAccessControl`; pure rule methods are available immediately. Provider boot or manual attachment enables membership operations.
 **Documentation:** [roles.md](../docs/guide/roles.md)
 **Source:** [src/define.ts](../src/define.ts)
@@ -11,10 +11,11 @@ As an application developer, I want to declare ordered roles and permission keys
 
 ## Acceptance criteria
 
-- Roles are ordered lowest to highest. Role names match `^[a-z][a-z0-9_-]*$`, have at most 32 characters and are not duplicated; resource and action names match `^[a-z][a-zA-Z0-9]*$`.
-- The reserved keys `members:list`, `members:manage` and `invitations:manage` must be declared, each mapped to a listed role.
-- Optional owner role is last and has another role below it. Users, scope and memberships table names are plain SQL identifiers; `membershipsTable` defaults to `memberships`; key types are `integer`, `string` or `uuid`.
-- The root export `defineConfig` aliases `defineAccessControl`. Unknown roles rank −1. Unknown roles or permissions make `can` false. `permissionsFor` keeps declaration order. `assignableRoles` requires members:manage and excludes higher ranks and the owner.
+- Roles are ordered lowest to highest, as a tuple or as a map of roles to non-negative integer tiers where peers share a tier. Role names match `^[a-z][a-z0-9_-]*$`, have at most 32 characters and are not duplicated; resource and action names match `^[a-z][a-zA-Z0-9]*$`.
+- A permission names a role, granting it and every higher rank, or lists the exact roles that hold it. A role name on a tier shared by peers, an empty list and an unknown or repeated role are refused.
+- The reserved keys `members:list`, `members:manage` and `invitations:manage` must be declared, each granted to listed roles.
+- Optional owner role is last, alone on the highest rank, holds every reserved key and has another role below it. `ownerDemotedTo` defaults to the only role on the rank below the owner and is required when that rank has peers. Users, scope and memberships table names are plain SQL identifiers; `membershipsTable` defaults to `memberships`; key types are `integer`, `string` or `uuid`.
+- The root export `defineConfig` aliases `defineAccessControl`. Unknown roles rank −1. Unknown roles or permissions make `can` false. `permissionsFor` keeps declaration order. `assignableRoles` requires members:manage and excludes higher ranks and the owner; peers on the actor's tier are included.
 - `decideManagement` (deprecated alias `canManage`) returns a decision with `allowed` and a denial code. Checks run in order for unknown roles, self-management, missing permission, protected owner and higher target rank. Equal rank can pass. `decideAssignment` (deprecated alias `canAssign`) first applies management, then rejects an unknown, owner or higher proposed role. Both are pure checks. See [rules and denial precedence](../tests/rules.spec.ts).
 
 ## User flow
