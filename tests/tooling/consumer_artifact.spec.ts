@@ -724,7 +724,7 @@ test('the real CLI reports primary and archive cleanup failures together', async
         '@adonisjs/auth': '^10.0.0',
         '@adonisjs/bouncer': '^4.0.0',
         '@adonisjs/lucid': '^22.4.2',
-        'luxon': '^3.4.4',
+        'luxon': '^3.0.0',
         'typescript': '^5.9.3',
       },
     })
