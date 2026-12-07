@@ -26,7 +26,7 @@ router
 - `assignableRoles` lists the roles the member may assign to others: empty without
   `members:manage`, otherwise every role of equal or lower rank except the owner role.
 - The helper `buildClientMembership` returns `null` for a missing or suspended membership
-  or a role outside the configured tuple. The protected example route refuses these requests
+  or a role outside the configured roles. The protected example route refuses these requests
   with `E_ACCESS_CONTROL_FORBIDDEN` (403) in the scope middleware.
 
 The summary contains the scope, role, permissions and assignable roles. The illustrative URL

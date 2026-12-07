@@ -306,33 +306,54 @@ export default defineAccessControl({
 })
 ```
 
+`roles` may instead be a map from role name to a non-negative integer tier, where roles on one
+tier are peers, and a permission value may be a non-empty list of the exact roles that hold the
+key (#265):
+
+```ts
+roles: { viewer: 0, auditor: 1, billing: 1, editor: 1, admin: 2, owner: 3 },
+ownerRole: 'owner',
+ownerDemotedTo: 'admin', // optional here: admin is alone on the tier below the owner
+permissions: {
+  project: { read: 'viewer', write: ['editor', 'admin', 'owner'] },
+  billing: { manage: ['billing', 'owner'] },
+  members: { list: 'admin', manage: 'admin' },
+  invitations: { manage: 'admin' },
+},
+```
+
 ### 2.2 Types
 
 ```ts
 export type KeyType = 'integer' | 'string' | 'uuid' // same set as Account Kit's --user-id-type
 
+export type RoleInput = readonly [string, ...string[]] | Readonly<Record<string, number>>
+export type RoleNameOf<R extends RoleInput> = R extends readonly string[]
+  ? R[number]
+  : keyof R & string
+export type PermissionGrant<Role extends string> = Role | readonly [Role, ...Role[]]
+
 export function defineAccessControl<
-  const R extends readonly [string, ...string[]],
-  const P extends PermissionMap<R[number]>,
+  const R extends RoleInput,
+  const P extends PermissionMap<RoleNameOf<R>>,
 >(config: AccessControlConfig<R, P>): AccessControl<R, P>
 // `const` type parameters are required: without them roles infer as string[] and the compile-time
 // key checks disappear. The returned instance carries R and P for RoleOf / PermissionKeyOf.
 
-export interface AccessControlConfig<
-  R extends readonly [string, ...string[]],
-  P extends PermissionMap<R[number]>,
-> {
-  /** Lowest rank first. Rank is the index. */
+export interface AccessControlConfig<R extends RoleInput, P extends PermissionMap<RoleNameOf<R>>> {
+  /** A tuple, lowest rank first, where the rank is the index; or a map from role name to tier. */
   roles: R
-  /** Optional. Must be the last (highest) role when set. Enables owner rules. */
-  ownerRole?: R[number]
+  /** Optional. Must be the last role and alone on the highest rank when set. Enables owner rules. */
+  ownerRole?: RoleNameOf<R>
+  /** Optional. The previous owner's role after a transfer; requires ownerRole. */
+  ownerDemotedTo?: RoleNameOf<R>
   /** The app's users table and key type (must match Account Kit's). */
   users: { table: string; keyType: KeyType }
   /** The app's scope (team) table and key type. */
   scope: { table: string; keyType: KeyType }
   /** Memberships table name. Default 'memberships'. Set it when the app already has that table. */
   membershipsTable?: string
-  /** resource -> action -> lowest role allowed. Must include the reserved keys. */
+  /** resource -> action -> grant. Must include the reserved keys. */
   permissions: P
   /**
    * Awaited inside every membership write transaction after the write. Throwing rolls back
@@ -340,12 +361,18 @@ export interface AccessControlConfig<
    * It must not lock or write other users' rows or Account Kit tables, which sit earlier in the
    * lock order (4.2); writing app tables is fine.
    */
-  onMembershipChanged?: (change: MembershipChange<R[number]>, trx: Trx) => Promise<void>
+  onMembershipChanged?: (change: MembershipChange<RoleNameOf<R>>, trx: Trx) => Promise<void>
 }
 
-export type PermissionMap<Role extends string> = Record<string, Record<string, Role>> & {
-  members: { list: Role; manage: Role } & Record<string, Role>
-  invitations: { manage: Role } & Record<string, Role>
+export type PermissionMap<Role extends string> = Record<
+  string,
+  Record<string, PermissionGrant<Role>>
+> & {
+  members: { list: PermissionGrant<Role>; manage: PermissionGrant<Role> } & Record<
+    string,
+    PermissionGrant<Role>
+  >
+  invitations: { manage: PermissionGrant<Role> } & Record<string, PermissionGrant<Role>>
 }
 
 /** 'project:read' | 'project:write' | ... derived from the permission map. */
@@ -360,16 +387,25 @@ export type PermissionKeyOf<P> = {
   (Spike, section 13.)
 - Resource and action names: `^[a-z][a-zA-Z0-9]*$`. Role names: `^[a-z][a-z0-9_-]*$`, at most 32
   characters.
+- **Ranks and grants (#265) [decided].** A tuple's rank is the index; a map's rank is the tier.
+  The instance and its `config` expose `roles` (lowest rank first; declaration order within a
+  tier), `roleRanks` and the resolved `ownerDemotedTo`; `roles: access.roleRanks` rebuilds a
+  configuration with the tiers. A role-name grant holds for that role and every higher rank; a
+  list holds for exactly the roles listed, with nothing inherited.
 
 ### 2.3 Boot validation
 
 `defineAccessControl` throws AdonisJS's `InvalidArgumentsException` (status 500), with a message that names the problem, when:
 
-1. `roles` is empty or has duplicates, or a role name fails the pattern.
-2. A permission value is not in `roles`.
+1. `roles` is neither a non-empty tuple nor a non-empty plain map, has duplicates, has a role name that
+   fails the pattern, or a map tier that is not a non-negative safe integer.
+2. A permission value is not in `roles`; a list is empty, repeats a role or names an unknown one;
+   or a role-name value names a role that shares its tier with another role.
 3. A resource or action name fails the pattern.
 4. `members.list`, `members.manage` or `invitations.manage` is missing.
-5. `ownerRole` is set and either is not the last role or `roles.length < 2`.
+5. `ownerRole` is set and either is not the last role, shares the highest rank, does not hold
+   every reserved key or `roles.length < 2`; `ownerDemotedTo` is set without `ownerRole`, is unknown or is the owner
+   role; or `ownerDemotedTo` is unset while several roles share the highest rank below the owner.
 6. `users.table`, `scope.table` or `membershipsTable` is not a plain SQL identifier (`^[A-Za-z_][A-Za-z0-9_]*$`), or a
    `keyType` is not `integer | string | uuid`.
 
@@ -379,7 +415,8 @@ The returned object is frozen.
 
 Renaming or removing a role, or changing `ownerRole`, requires a migration that rewrites the
 configured memberships table's `role` and pending `account_invitations.role` rows. Boot does not scan the database.
-A stored role that is no longer in the tuple is treated as unknown: every check denies.
+A stored role that is no longer in `roles` is treated as unknown: every check denies. Ranks, tiers
+and grants are not stored; changing them is code-only.
 
 ---
 
@@ -388,7 +425,7 @@ A stored role that is no longer in the tuple is treated as unknown: every check 
 No AdonisJS imports. Exposed on the `AccessControl` instance.
 
 ```ts
-rank(role: string): number            // -1 when unknown
+rank(role: string): number            // tuple index or map tier; -1 when unknown
 can(role: string, key: string): boolean
 permissionsFor(role: string): PermissionKey[]
 assignableRoles(actorRole: string): Role[]
@@ -402,9 +439,10 @@ type RuleResult = { allowed: true } | { allowed: false; code: AccessControlError
 The aliases `canManage` and `canAssign` return the same records and are deprecated in favour of
 `decideManagement` and `decideAssignment`: a refusal record is truthy.
 
-Definitions (`O` = owner role, `M(k)` = minimum role for key `k`):
+Definitions (`O` = owner role, `G(k)` = the set of roles granted key `k`: for a role name `r`, every
+role with `rank >= rank(r)`; for a list, exactly its roles):
 
-- `can(role, key)`: `rank(role) >= 0 && key known && rank(role) >= rank(M(key))`.
+- `can(role, key)`: `key known && role ∈ G(key)`.
 - `assignableRoles(actorRole)`: if `!can(actorRole, 'members:manage')` then `[]`; else every role with
   `rank <= rank(actorRole)`, excluding `O`.
 
@@ -421,7 +459,7 @@ Evaluated in order; first match wins.
 | 5   | `rank(targetRole) > rank(actorRole)` | deny `RANK_TOO_LOW`    |
 | 6   | otherwise                            | allow                  |
 
-Equal rank is allowed (an admin may manage another admin).
+Equal rank is allowed (an admin may manage another admin; peers on one tier may manage each other).
 
 ### 3.2 Assignment (`decideAssignment`)
 
@@ -711,8 +749,9 @@ non-manager cannot probe membership by 404 versus 403) → remaining rule rows �
   checks the actor's membership and reads the page. A missing scope returns `FORBIDDEN`.
 - `leave` does not require the leaving member to be active; a suspended member may leave. Route `leave`
   without the scope middleware, which refuses suspended members.
-- `transferOwnership` demotes the old owner to `roles[roles.length - 2]` (highest non-owner) and sets
-  the new owner's role to `O`, in the same transaction.
+- `transferOwnership` demotes the old owner to `ownerDemotedTo` (default: the only role on the
+  highest rank below `O`; for a tuple, `roles[roles.length - 2]`) and sets the new owner's role to
+  `O`, in the same transaction.
 
 ### 5.3 Trusted operations (no actor)
 
@@ -1015,7 +1054,7 @@ Each milestone is one pull request, passes the gate, and lists its tests by name
   target scope counts, admin-on-owner denied.
 - **M2:** unique `(scope_id, user_id)`; `add` happy path and each error; `changeRole`/`setStatus`/
   `remove`/`leave` happy paths and errors; unchanged role/status writes nothing and emits nothing;
-  `transferOwnership` demotes to highest non-owner atomically (failure mid-way rolls back both);
+  `transferOwnership` demotes to `ownerDemotedTo` atomically (failure mid-way rolls back both);
   `onMembershipChanged` throwing rolls back the write; **concurrent `createFirstMember` on an empty
   scope: exactly one succeeds**; concurrent `remove` of two admins by each other: at most one succeeds;
   concurrent `transferOwnership` twice, and transfer versus remove: exactly one active owner remains;

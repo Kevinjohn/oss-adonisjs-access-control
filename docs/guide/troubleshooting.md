@@ -30,8 +30,14 @@ raise `E_ACCESS_CONTROL_INVALID_CONFIG` at read time.
 | `role name ... must match ^[a-z][a-z0-9_-]*$` or `duplicate ...` | Use unique lower-case names of up to 32 characters.                                |
 | `resource name ...` or `action name ...`                         | Use names matching `^[a-z][a-zA-Z0-9]*$`.                                          |
 | `permission resource:action names ..., not a role`               | Name a role from `roles` as the key's lowest role.                                 |
+| `role ... has rank ...`                                          | Give each role in a `roles` map a non-negative integer tier.                       |
+| `... which shares its rank with ...`                             | List the roles that hold the key instead of naming one role on a shared tier.      |
+| `permission ... must name a role or list at least one role`      | Give the key a role name or a non-empty list of roles.                             |
+| `permission ... lists ... twice`                                 | Name each role once in the key's list.                                             |
 | `reserved key ... is missing`                                    | Declare `members:list`, `members:manage` and `invitations:manage`.                 |
-| `ownerRole needs at least two roles` or `must be the last role`  | Put the owner role last, after at least one other role.                            |
+| `ownerRole needs at least two roles` or `must be the last role`  | Put the owner role last and alone on the highest rank, after another role.         |
+| `ownerRole ... must hold the reserved key ...`                   | Add the owner role to that key's list.                                             |
+| `ownerDemotedTo is required` or `ownerDemotedTo ...`             | Set `ownerDemotedTo` to a non-owner role; it needs `ownerRole`.                    |
 | `... is not a plain SQL identifier`                              | Use a plain table name for `users.table`, `scope.table` and `membershipsTable`.    |
 | `... must be integer, string or uuid`                            | Set `users.keyType` and `scope.keyType` to match the primary keys of those tables. |
 

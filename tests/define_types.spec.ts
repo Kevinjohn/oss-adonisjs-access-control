@@ -1,6 +1,16 @@
 import { test } from '@japa/runner'
-import { defineAccessControl, defineConfig } from '../index.ts'
-import type { MembershipChange, PermissionKeyOf, RoleOf, TransactionRunner } from '../src/types.ts'
+import { type AccessControl, defineAccessControl, defineConfig } from '../index.ts'
+import type {
+  AccessControlConfig,
+  MembershipChange,
+  PermissionMap,
+  PermissionKeyOf,
+  ResolvedAccessControlConfig,
+  RoleInput,
+  RoleNameOf,
+  RoleOf,
+  TransactionRunner,
+} from '../src/types.ts'
 
 test('infers permission keys, roles and membership types', ({ expectTypeOf }) => {
   const config = defineAccessControl({
@@ -58,7 +68,8 @@ test('infers permission keys, roles and membership types', ({ expectTypeOf }) =>
     },
     onMembershipChanged: async () => {},
   }
-  const resolved = defineAccessControl(mutableInput).config
+  const fromMutable = defineAccessControl(mutableInput)
+  const resolved = fromMutable.config
   expectTypeOf<typeof resolved>().not.toBeAny()
   expectTypeOf(() => {
     mutableInput.roles[0] = 'viewer'
@@ -70,6 +81,8 @@ test('infers permission keys, roles and membership types', ({ expectTypeOf }) =>
     mutableInput.onMembershipChanged = async () => {}
     // @ts-expect-error resolved roles are frozen even when input tuple is mutable
     resolved.roles[0] = 'viewer'
+    // @ts-expect-error the instance role list is frozen even when input tuple is mutable
+    fromMutable.roles[0] = 'viewer'
     // @ts-expect-error resolved roles cannot be replaced
     resolved.roles = ['viewer', 'owner']
     // @ts-expect-error resolved owner role cannot be replaced
@@ -132,4 +145,139 @@ test('infers permission keys, roles and membership types', ({ expectTypeOf }) =>
 
 test('a transaction runner without the deprecated source type-checks', ({ expectTypeOf }) => {
   expectTypeOf<Omit<TransactionRunner, 'source'>>().toExtend<TransactionRunner>()
+})
+
+test('infers roles and keys from a tiered map with explicit grants (#265)', ({ expectTypeOf }) => {
+  const tiered = defineAccessControl({
+    roles: { viewer: 0, auditor: 1, billing: 1, editor: 1, admin: 2, owner: 3 },
+    ownerRole: 'owner',
+    ownerDemotedTo: 'admin',
+    users: { table: 'users', keyType: 'integer' },
+    scope: { table: 'teams', keyType: 'integer' },
+    permissions: {
+      project: { read: 'viewer', write: ['editor', 'admin', 'owner'] },
+      billing: { manage: ['billing', 'owner'] },
+      members: { list: 'admin', manage: ['admin', 'owner'] },
+      invitations: { manage: 'admin' },
+    },
+    async onMembershipChanged(change) {
+      if (change.type === 'membership.added')
+        expectTypeOf(change.role).toEqualTypeOf<
+          'viewer' | 'auditor' | 'billing' | 'editor' | 'admin' | 'owner'
+        >()
+    },
+  })
+  type Role = RoleOf<typeof tiered>
+  expectTypeOf<Role>().toEqualTypeOf<
+    'viewer' | 'auditor' | 'billing' | 'editor' | 'admin' | 'owner'
+  >()
+  expectTypeOf<PermissionKeyOf<typeof tiered>>().toEqualTypeOf<
+    | 'project:read'
+    | 'project:write'
+    | 'billing:manage'
+    | 'members:list'
+    | 'members:manage'
+    | 'invitations:manage'
+  >()
+  expectTypeOf(tiered.roles).toEqualTypeOf<readonly [Role, ...Role[]]>()
+  expectTypeOf(tiered.roleRanks).toEqualTypeOf<Readonly<Record<Role, number>>>()
+  expectTypeOf(tiered.config.roles).toEqualTypeOf<readonly [Role, ...Role[]]>()
+  // The bare instance type, as `services/main` returns it, still lists roles as an array.
+  expectTypeOf<AccessControl['config']['roles']>().toExtend<readonly string[]>()
+  expectTypeOf<ResolvedAccessControlConfig['roles']>().toExtend<readonly string[]>()
+  expectTypeOf(tiered.ownerDemotedTo).toEqualTypeOf<Role | undefined>()
+  expectTypeOf(tiered.assignableRoles('admin')).toEqualTypeOf<Role[]>()
+  type Active = NonNullable<Awaited<ReturnType<typeof tiered.memberships.findActive>>>
+  expectTypeOf<Active['role']>().toEqualTypeOf<Role>()
+  expectTypeOf<keyof ReturnType<typeof tiered.abilities>>().toEqualTypeOf<
+    PermissionKeyOf<typeof tiered>
+  >()
+  const tuple = defineAccessControl({
+    roles: ['viewer', 'admin'],
+    users: { table: 'users', keyType: 'integer' },
+    scope: { table: 'teams', keyType: 'integer' },
+    permissions: {
+      members: { list: ['viewer', 'admin'], manage: 'admin' },
+      invitations: { manage: ['admin'] },
+    },
+  })
+  expectTypeOf(tuple.roles).toEqualTypeOf<Readonly<readonly ['viewer', 'admin']>>()
+  expectTypeOf(tuple.config.roles).toEqualTypeOf<Readonly<readonly ['viewer', 'admin']>>()
+  expectTypeOf<RoleOf<typeof tuple>>().toEqualTypeOf<'viewer' | 'admin'>()
+
+  const grantInput = {
+    roles: ['viewer', 'owner'] as ['viewer', 'owner'],
+    ownerRole: 'owner' as const,
+    users: { table: 'users', keyType: 'integer' as const },
+    scope: { table: 'teams', keyType: 'integer' as const },
+    permissions: {
+      members: { list: ['viewer', 'owner'] as ['viewer', 'owner'], manage: 'owner' as const },
+      invitations: { manage: 'owner' as const },
+    },
+  }
+  const fromMutableGrant = defineAccessControl(grantInput).config
+
+  // A wrapper generic over the configuration uses the same constraints as defineAccessControl.
+  function wrap<const R extends RoleInput, const P extends PermissionMap<RoleNameOf<R>>>(
+    input: AccessControlConfig<R, P>
+  ) {
+    return defineAccessControl(input)
+  }
+  expectTypeOf<RoleOf<ReturnType<typeof wrap<{ a: 0; b: 1 }, any>>>>().toEqualTypeOf<'a' | 'b'>()
+
+  expectTypeOf(() => {
+    grantInput.permissions.members.list.pop()
+    // @ts-expect-error a resolved grant list is frozen even when the input list is mutable
+    fromMutableGrant.permissions.members.list.pop()
+    // @ts-expect-error resolved tiered roles are frozen
+    tiered.roles[0] = 'viewer'
+    // @ts-expect-error resolved rank map is frozen
+    tiered.roleRanks.viewer = 3
+
+    defineAccessControl({
+      roles: { viewer: 0, owner: 1 },
+      ownerRole: 'owner',
+      // @ts-expect-error the demotion role must be one of the roles
+      ownerDemotedTo: 'ceo',
+      users: { table: 'users', keyType: 'integer' },
+      scope: { table: 'teams', keyType: 'integer' },
+      permissions: {
+        members: { list: 'viewer', manage: 'owner' },
+        invitations: { manage: 'owner' },
+      },
+    })
+
+    defineAccessControl({
+      roles: { viewer: 0, owner: 1 },
+      users: { table: 'users', keyType: 'integer' },
+      scope: { table: 'teams', keyType: 'integer' },
+      permissions: {
+        // @ts-expect-error an explicit grant lists declared roles only
+        members: { list: ['viewer', 'ceo'], manage: 'owner' },
+        invitations: { manage: 'owner' },
+      },
+    })
+
+    defineAccessControl({
+      roles: { viewer: 0, owner: 1 },
+      users: { table: 'users', keyType: 'integer' },
+      scope: { table: 'teams', keyType: 'integer' },
+      permissions: {
+        // @ts-expect-error an explicit grant is never empty
+        members: { list: [], manage: 'owner' },
+        invitations: { manage: 'owner' },
+      },
+    })
+
+    defineAccessControl({
+      // @ts-expect-error a rank is a number
+      roles: { viewer: '0', owner: 1 },
+      users: { table: 'users', keyType: 'integer' },
+      scope: { table: 'teams', keyType: 'integer' },
+      permissions: {
+        members: { list: 'viewer', manage: 'owner' },
+        invitations: { manage: 'owner' },
+      },
+    })
+  })
 })

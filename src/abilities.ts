@@ -13,7 +13,7 @@ import type { AbilityMap, AbilitySubject, MembershipResolver } from './ability_t
  * because stored memberships hold the lower-case form; other key types compare exactly.
  */
 export function createAbilities<P>(
-  access: Pick<AccessControl, 'can' | 'config' | 'permissionKeys' | 'roles'>,
+  access: Pick<AccessControl<any, any>, 'can' | 'config' | 'permissionKeys' | 'roles'>,
   resolve: MembershipResolver
 ): AbilityMap<P> {
   const ignoreCase = access.config.users.keyType === 'uuid'
@@ -21,7 +21,7 @@ export function createAbilities<P>(
   const map: Record<string, BouncerAbility<AbilitySubject>> = {}
   for (const key of access.permissionKeys as string[]) {
     map[key] = Bouncer.ability((user: AbilitySubject) => {
-      const state = classifyMembership(access.roles, resolve())
+      const state = classifyMembership(access.roles as readonly string[], resolve())
       if (state.kind !== 'active') return false
       const { membership } = state
       if (normalise(membership.userId) !== normalise(user.id)) return false

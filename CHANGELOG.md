@@ -2,6 +2,31 @@
 
 ## Unreleased
 
+- `roles` may be a map from role name to tier, such as
+  `{ viewer: 0, billing: 1, editor: 1, admin: 2, owner: 3 }`. Roles on one tier are peers: they
+  share a rank for managing and assigning members. Tuple configurations behave as before.
+- A permission value may be a non-empty list of roles, such as `manage: ['billing', 'owner']`,
+  which grants the key to exactly those roles, whatever their rank. A role name still grants its
+  rank and every higher one; on a tier shared by peers, boot refuses it as ambiguous.
+- `ownerDemotedTo` sets the role a previous owner takes in `transferOwnership`. It defaults to the
+  role on the highest rank below the owner, and is required when several roles share that rank.
+- `ownerRole` must be the only role on the highest rank and must hold `members:list`,
+  `members:manage` and `invitations:manage`. A tuple whose grants name roles always meets both.
+- The instance and its `config` expose `roleRanks` and the resolved `ownerDemotedTo`.
+  `config.roles` lists the roles lowest rank first for a map too, and `rank(role)` returns the
+  tier. Rebuild a tiered configuration with `roles: accessControl.roleRanks`.
+- The exported `RoleInput`, `RoleNameOf`, `RoleListOf` and `PermissionGrant` types describe the
+  new shapes.
+
+### Upgrading
+
+- **Breaking for TypeScript only:** the bare `AccessControl` and `ResolvedAccessControlConfig`
+  types, such as the `services/main` singleton, now type each permission value as a role name or
+  a list of role names. Code reading `config.permissions` through them handles both. A function
+  generic over a configuration constrains `R extends RoleInput` and
+  `P extends PermissionMap<RoleNameOf<R>>` instead of a string tuple and `R[number]`.
+  Configuration files need no change.
+
 ## 0.10.1 - 2026-12-07
 
 - Development only: test scripts set their environment variables with a plain shell prefix, and the

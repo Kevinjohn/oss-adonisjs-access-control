@@ -56,3 +56,35 @@ test.group('client membership summary (spec 10)', () => {
     assert.isNull(config.buildClientMembership({ ...membership('retired'), scopeId: 'abc' }))
   })
 })
+
+test.group('client membership summary: tiered roles (#265)', () => {
+  const tiered = defineAccessControl({
+    roles: { viewer: 0, billing: 1, editor: 1, admin: 2, owner: 3 },
+    ownerRole: 'owner',
+    ownerDemotedTo: 'admin',
+    users: { table: 'users', keyType: 'integer' },
+    scope: { table: 'teams', keyType: 'integer' },
+    permissions: {
+      project: { read: 'viewer', write: ['editor', 'admin', 'owner'] },
+      billing: { manage: ['billing', 'owner'] },
+      members: { list: 'admin', manage: ['billing', 'admin', 'owner'] },
+      invitations: { manage: 'admin' },
+    },
+  })
+
+  test('a peer lists its own keys and assigns every role up to its tier', ({ assert }) => {
+    assert.deepEqual(tiered.buildClientMembership(membership('billing')), {
+      scopeId: '42',
+      role: 'billing',
+      permissions: ['project:read', 'billing:manage', 'members:manage'],
+      assignableRoles: ['viewer', 'billing', 'editor'],
+    })
+    assert.deepEqual(tiered.buildClientMembership(membership('editor')), {
+      scopeId: '42',
+      role: 'editor',
+      permissions: ['project:read', 'project:write'],
+      assignableRoles: [],
+    })
+    assert.isNull(tiered.buildClientMembership(membership('auditor')))
+  })
+})

@@ -909,3 +909,42 @@ test('NODE_DEBUG=access-control:scope names an actor key the invitation callback
   assert.include(result.text, 'invitation callback refused: access-control: userId must be')
   assert.notInclude(result.text, 'actor-key-zz9')
 }).timeout(30_000)
+
+test.group('Account Kit callbacks: tiered roles (#265)', (group) => {
+  let booted: TestApp
+  let f: Awaited<ReturnType<typeof fixture>>
+  group.setup(async () => {
+    booted = await bootTestApp({
+      roles: { viewer: 0, billing: 1, editor: 1, admin: 2, owner: 3 },
+      permissions: {
+        project: { read: 'viewer', write: ['editor', 'admin', 'owner'] },
+        members: { list: 'admin', manage: ['billing', 'admin', 'owner'] },
+        invitations: { manage: ['billing', 'admin', 'owner'] },
+      } as never,
+    })
+    f = await fixture(booted)
+    return () => booted.close()
+  })
+
+  test('invite: a peer may invite to its own tier and below, never above it', async ({
+    assert,
+  }) => {
+    const scope = await f.createScope()
+    const [owner, billing, editor] = await Promise.all([
+      f.createUser(),
+      f.createUser(),
+      f.createUser(),
+    ])
+    await f.access.memberships.createFirstMember({ scopeId: scope, userId: owner })
+    for (const [userId, role] of [
+      [billing, 'billing'],
+      [editor, 'editor'],
+    ] as const)
+      await f.access.memberships.add({ actor: { id: owner }, scopeId: scope, userId, role })
+    const context = { scope: String(scope) }
+    assert.isTrue(await callbacks.authorize.invite(user(billing), 'editor', context))
+    assert.isTrue(await callbacks.authorize.invite(user(billing), 'viewer', context))
+    assert.isFalse(await callbacks.authorize.invite(user(billing), 'admin', context))
+    assert.isFalse(await callbacks.authorize.invite(user(editor), 'viewer', context))
+  })
+})

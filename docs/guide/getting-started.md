@@ -69,7 +69,8 @@ export default defineConfig({
 })
 ```
 
-Roles run lowest first; each key names the lowest role allowed. `members:list`, `members:manage`
+Roles run lowest first; each key names the lowest role allowed. Peer roles can share a tier,
+and a key can list the exact roles that hold it. `members:list`, `members:manage`
 and `invitations:manage` are required, and the application refuses to boot with
 AdonisJS's `InvalidArgumentsException` when the declaration is invalid. The
 [roles guide](roles.md) has the full rules.

@@ -8,7 +8,7 @@ import { defineConfig as defineDatabaseConfig } from '@adonisjs/lucid'
 import type { Database } from '@adonisjs/lucid/database'
 import type { ApplicationService } from '@adonisjs/core/types'
 import { defineAccessControl } from '../../index.ts'
-import type { KeyType, MembershipChange, PermissionMap, Trx } from '../../src/types.ts'
+import type { KeyType, MembershipChange, PermissionMap, RoleInput, Trx } from '../../src/types.ts'
 import { connectionConfig, testClient, testEngine } from './database.ts'
 import { createSchema, dropSchema, type SchemaNames } from './schema.ts'
 import { permissions, roles, type Role } from './fixture.ts'
@@ -27,6 +27,8 @@ export async function bootTestApp(
     withProvider?: boolean
     onMembershipChanged?: (change: MembershipChange<string>, trx: Trx) => Promise<void>
     permissions?: PermissionMap<Role>
+    /** Replaces the default role tuple, for example with a tiered map; pass matching permissions. */
+    roles?: RoleInput
     /** Key types of the users and scope tables; default integer. */
     keyTypes?: { users: KeyType; scope: KeyType }
     caseInsensitiveKeys?: boolean
@@ -52,7 +54,7 @@ export async function bootTestApp(
     'accessControl' in options
       ? options.accessControl
       : defineAccessControl({
-          roles: [...roles],
+          roles: (options.roles ?? [...roles]) as typeof roles,
           ownerRole: 'owner',
           users: { table: names.users, keyType: options.keyTypes?.users ?? 'integer' },
           scope: { table: names.scope, keyType: options.keyTypes?.scope ?? 'integer' },

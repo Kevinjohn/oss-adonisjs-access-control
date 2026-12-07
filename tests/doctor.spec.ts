@@ -721,6 +721,38 @@ test.group('access-control:doctor (spec 17.2)', (group) => {
     }
   })
 
+  test('a tiered roles map checks stored and invited roles against every configured role (#265)', async ({
+    assert,
+  }) => {
+    const tiered = defineAccessControl({
+      ...access.config,
+      roles: { viewer: 0, billing: 1, editor: 1, admin: 2, owner: 3 },
+      ownerDemotedTo: 'admin',
+      permissions: {
+        project: { read: 'viewer', write: ['editor', 'admin', 'owner'] },
+        members: { list: 'admin', manage: 'admin' },
+        invitations: { manage: 'admin' },
+      },
+    } as any)
+    const scope = await createScope()
+    const [owner, biller, retired] = await Promise.all([createUser(), createUser(), createUser()])
+    await rawMembership(scope, owner, 'owner')
+    await rawMembership(scope, biller, 'billing')
+    const ghost = await rawMembership(scope, retired, 'ghost')
+    const invite = await createInvitationsTable(booted.db)
+    try {
+      await invite(String(scope), 'billing')
+      const ownerInvite = await invite(String(scope), 'owner')
+      assert.deepEqual(failing(await runDoctor({ access: tiered, db: booted.db, scope })), {
+        unknown_role: [String(ghost)],
+        invitation_unknown_role: [String(ownerInvite)],
+      })
+    } finally {
+      await booted.db.connection().schema.dropTableIfExists('account_invitations')
+      await booted.db.from(booted.names.memberships).where('scope_id', scope).delete()
+    }
+  })
+
   test('sample ids stop at 20 while the count is exact', async ({ assert }) => {
     const scope = await createScope()
     const ids: number[] = []

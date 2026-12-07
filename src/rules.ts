@@ -1,12 +1,15 @@
 // Pure rules (specification section 3). No AdonisJS imports; exposed on the AccessControl instance.
 import type { RuleResult, ScopeKey } from './types.ts'
 
-/** The role tuple, owner role and lowest role per permission key, as validated by `define.ts`. */
+/** The roles, their ranks, the owner role and the roles per permission key, as validated by `define.ts`. */
 export interface RoleMatrix {
+  /** Lowest rank first. */
   roles: readonly string[]
+  /** Each role's rank: the tuple index or the configured tier. Peers share a rank. */
+  roleRanks: ReadonlyMap<string, number>
   ownerRole: string | undefined
-  /** Permission key (`resource:action`) to the lowest role allowed, in declaration order. */
-  minimumRoleByPermission: ReadonlyMap<string, string>
+  /** Permission key (`resource:action`) to the exact set of roles allowed, in declaration order. */
+  rolesByPermission: ReadonlyMap<string, ReadonlySet<string>>
 }
 
 const deny = (
@@ -16,29 +19,26 @@ const deny = (
   code: `E_ACCESS_CONTROL_${code}`,
 })
 
-/** The index of the role in the tuple, -1 when unknown. */
+/** The rank of the role (tuple index or tier), -1 when unknown. */
 export function rank(matrix: RoleMatrix, role: string): number {
-  return matrix.roles.indexOf(role)
+  return matrix.roleRanks.get(role) ?? -1
 }
 
-/** Whether the role satisfies the key: both known and the role ranks at or above the minimum. */
+/** Whether the key is known and the role is one of the roles it grants. */
 export function can(matrix: RoleMatrix, role: string, key: string): boolean {
-  const roleRank = rank(matrix, role)
-  const minimum = matrix.minimumRoleByPermission.get(key)
-  if (roleRank < 0 || minimum === undefined) return false
-  return roleRank >= rank(matrix, minimum)
+  return matrix.rolesByPermission.get(key)?.has(role) ?? false
 }
 
 /** Every key the role satisfies, in declaration order. */
 export function listPermissionsForRole(matrix: RoleMatrix, role: string): string[] {
-  return [...matrix.minimumRoleByPermission.keys()].filter((key) => can(matrix, role, key))
+  return [...matrix.rolesByPermission.keys()].filter((key) => can(matrix, role, key))
 }
 
 /** Roles the actor may assign: none without `members:manage`; else up to its rank, never the owner. */
 export function listAssignableRoles(matrix: RoleMatrix, actorRole: string): string[] {
   if (!can(matrix, actorRole, 'members:manage')) return []
   const actorRank = rank(matrix, actorRole)
-  return matrix.roles.filter((role, index) => index <= actorRank && role !== matrix.ownerRole)
+  return matrix.roles.filter((role) => rank(matrix, role) <= actorRank && role !== matrix.ownerRole)
 }
 
 /** Management truth table (3.1): first matching row wins. */

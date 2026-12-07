@@ -3,7 +3,15 @@ import { randomUUID } from 'node:crypto'
 import { defineAccessControl } from '../../index.ts'
 import { createKitRunner } from '../../src/kit_transaction.ts'
 import type { KitRunner } from '../../src/kit_transaction.ts'
-import type { KeyType, MembershipChange, ScopeKey, Trx, UserKey } from '../../src/types.ts'
+import type {
+  KeyType,
+  MembershipChange,
+  PermissionMap,
+  RoleInput,
+  ScopeKey,
+  Trx,
+  UserKey,
+} from '../../src/types.ts'
 import { testDatabase, type TestDatabase } from './database.ts'
 import { createSchema, dropSchema, type SchemaNames } from './schema.ts'
 
@@ -26,6 +34,11 @@ export interface FixtureOptions {
   /** String keys compared case-insensitively: SQLite `NOCASE`; MySQL's default collation already is. */
   caseInsensitiveKeys?: boolean
   onMembershipChanged?: (change: MembershipChange<Role>, trx: Trx) => Promise<void>
+  /** Replaces the default role tuple, for example with a tiered map. */
+  roles?: RoleInput
+  /** Replaces the default permissions; required with roles the defaults do not name. */
+  permissions?: PermissionMap<string>
+  ownerDemotedTo?: string
 }
 
 let counter = 0
@@ -53,18 +66,31 @@ export async function membershipFixture(options: FixtureOptions = {}) {
     throw error
   }
   const changes: MembershipChange<Role>[] = []
-  const config = defineAccessControl({
-    roles: [...roles],
-    ...(options.owner === false ? {} : { ownerRole: 'owner' }),
-    users: { table: names.users, keyType: userKeyType },
-    scope: { table: names.scope, keyType: scopeKeyType },
-    membershipsTable: names.memberships,
-    permissions,
-    async onMembershipChanged(change, trx) {
-      changes.push(change)
-      await options.onMembershipChanged?.(change, trx)
-    },
-  })
+  const define = () =>
+    defineAccessControl({
+      roles: (options.roles ?? [...roles]) as typeof roles,
+      ...(options.owner === false ? {} : { ownerRole: 'owner' }),
+      ...(options.ownerDemotedTo === undefined
+        ? {}
+        : { ownerDemotedTo: options.ownerDemotedTo as Role }),
+      users: { table: names.users, keyType: userKeyType },
+      scope: { table: names.scope, keyType: scopeKeyType },
+      membershipsTable: names.memberships,
+      permissions: (options.permissions ?? permissions) as typeof permissions,
+      async onMembershipChanged(change, trx) {
+        changes.push(change)
+        await options.onMembershipChanged?.(change, trx)
+      },
+    })
+  let config: ReturnType<typeof define>
+  try {
+    config = define()
+  } catch (error) {
+    // An invalid override must not leave the schema and connection behind.
+    await dropSchema(database.db, names)
+    await database.cleanup()
+    throw error
+  }
   const runner: KitRunner = createKitRunner(database.db)
   config.attach(database.db, runner)
 
