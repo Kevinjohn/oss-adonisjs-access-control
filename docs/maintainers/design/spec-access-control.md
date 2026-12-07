@@ -115,24 +115,26 @@ what this spec requires. Anything not in the manifest is not brought over.
 - Scripts, with the same names as the siblings (commands identical unless stated below):
   `typecheck`, `lint`, `format`, `format:check`, `quick:test`, `pretest` (`pnpm lint`), `test`
   (`c8 pnpm quick:test`), `test:built-exports`, `test:consumer`, `test:pg`, `pg:start`, `pg:stop`,
-  `test:mysql`, `check`, `check:changed`, `precompile` (`pnpm lint`), `compile`, `postcompile`
-  (`pnpm copy:templates`), `build`, `copy:templates`, `docs:api`, `docs:dev`, `docs:build`.
+  `test:mysql`, `check`, `check:changed`, `precompile` (`pnpm lint`), `compile`, `build`,
+  `docs:api`, `docs:dev`, `docs:build`.
 - Dev dependencies use the same ranges as Masquerade where they overlap (e.g. `@adonisjs/core ^7.0.1`,
   `@adonisjs/lucid ^22.4.2`, `@adonisjs/bouncer ^4.0.0`, `@japa/runner ^5.3.0`, `@japa/assert ^4.2.0`,
   `@poppinss/ts-exec ^1.5.1`, `eslint ^10.14.0`, `prettier ^3.8.1`, `tsdown ^0.23.4`,
   `typescript ^5.9.3`, `c8 ^12.0.0`, `better-sqlite3 ^13.0.0`, `pg ^8.0.0`, `typedoc ^0.28.20`,
   `typedoc-plugin-markdown ^4.14.1`, `vitepress ^1.6.4`, `luxon ^3.0.0`, `@types/luxon ^3.0.0`,
-  `copyfiles ^2.4.1`, `cross-env ^10.1.0`, `@adonisjs/assembler ^8.6.0`), plus `mysql2 ^3.24.6`.
+  `@adonisjs/assembler ^8.6.0`), plus `mysql2 ^3.24.6`.
 - Account Kit is a dev dependency by **GitHub release tarball URL**, and the peer is the **exact**
   version of that release (Masquerade pins `"0.2.0"`). **[repo]**
 - `typescript` is an optional peer `^5.9.3 || ^6.0.3`.
 - `@adonisjs/assembler` is an optional peer `^8.0.0` for configure-time source transforms.
 - `tsdown.entry`: `index.ts`, `configure.ts`, `stubs/main.ts`, `src/types.ts`,
   `providers/access_control_provider.ts`, `services/main.ts`, `src/middleware/main.ts`,
-  `src/account_kit/main.ts`, `commands/doctor.ts`. The build generates the Ace loader. `copy:templates` uses
-  `copyfiles --up=1 "stubs/**/*.stub" build/stubs`, so `build/stubs/` matches `stubsRoot`.
-- `test:mysql` = `cross-env DB_CLIENT=mysql2 pnpm quick:test`; `test:built-exports` =
-  `cross-env TEST_BUILT_EXPORTS=1 pnpm quick:test --files=package_exports.spec.ts`.
+  `src/account_kit/main.ts`, `commands/doctor.ts`. The build generates the Ace loader. The `tsdown` `copy` option
+  copies `stubs/**/*.stub` to `build/stubs` with `flatten: false`, and
+  `stubs/make/migration/released.json` beside the migration stubs, so `build/stubs/` matches
+  `stubsRoot`.
+- `test:mysql` = `DB_CLIENT=mysql2 pnpm quick:test`; `test:built-exports` =
+  `TEST_BUILT_EXPORTS=1 pnpm quick:test --files=package_exports.spec.ts --files=package_files.spec.ts`.
 - `c8` block in `package.json` with `check-coverage: true` and `statements`, `lines`, `branches`,
   `functions` floors. The floors are set at the end of M2 to the lower of the SQLite and PostgreSQL
   results, rounded down, and the derivation is written in `docs/maintainers/conventions.md`. Lowering
