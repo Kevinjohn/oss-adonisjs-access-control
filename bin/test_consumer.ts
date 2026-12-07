@@ -42,6 +42,8 @@ const floor = {
   'luxon': '3.4.4',
   'typescript': '5.9.3',
 }
+// Lucid independently requires Luxon ^3.4.4, above this package's direct peer floor.
+const peerFloors = { ...floor, luxon: '3.0.0' }
 let snapshot: Awaited<ReturnType<typeof consumerArtifact>> | undefined
 let artifact = ''
 let digest = ''
@@ -57,7 +59,7 @@ try {
     execFileSync('tar', ['-xOf', artifact, 'package/package.json'], { encoding: 'utf8' })
   )
   ranges = packedManifest.peerDependencies
-  for (const [name, version] of Object.entries(floor)) {
+  for (const [name, version] of Object.entries(peerFloors)) {
     const declaredFloor = ranges[name]?.match(/\d+\.\d+\.\d+/)?.[0]
     if (declaredFloor !== version)
       throw new Error(

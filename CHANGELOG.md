@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## 0.10.2 - 2026-12-07
+
+- Require Account Kit `0.17.2` exactly. Integration tests use Account Admission `0.10.2` with
+  the matching Kit peer.
+- Set the direct Luxon peer floor to `^3.0.0`. Lucid `22.4.2` independently requires Luxon
+  `^3.4.4`.
+
 ## 0.10.1 - 2026-12-07
 
 - Development only: test scripts set their environment variables with a plain shell prefix, and the
