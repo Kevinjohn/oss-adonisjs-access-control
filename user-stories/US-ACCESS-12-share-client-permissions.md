@@ -11,7 +11,7 @@ As a client application using team-aware controls, I want to send effective memb
 
 ## Acceptance criteria
 
-- Active membership returns the scope ID as a string, the stored role, permissions and assignable roles. An active role outside the configured tuple returns null.
+- Active membership returns the scope ID as a string, the stored role, permissions and assignable roles. An active role outside the configured roles returns null.
 - The standalone helper returns `null` for missing, suspended or unknown-role membership. A scoped HTTP route
   refuses that request with 403 before its controller reaches the helper. It also refuses an unknown role.
 - Server still checks each route with scope middleware/Bouncer and application record policy.

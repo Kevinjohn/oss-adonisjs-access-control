@@ -86,7 +86,8 @@ On MySQL the role and status checks compare exact bytes, as the package does at 
 Assigning a second owner beside a suspended owner row leaves two owner rows. In one application
 migration, for each reported row:
 
-1. Give the row your highest non-owner role and keep its status, so the user is not reactivated:
+1. Give the row your `ownerDemotedTo` role (`accessControl.ownerDemotedTo`) and keep its status, so
+   the user is not reactivated:
 
    ```sql
    UPDATE memberships SET role = 'admin' WHERE id = 42 AND role = 'owner' AND status <> 'active';

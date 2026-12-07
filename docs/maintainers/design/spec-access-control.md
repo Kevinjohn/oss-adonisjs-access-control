@@ -827,7 +827,7 @@ Invalid application configuration or a missing required transaction raises Adoni
 | `E_ACCESS_CONTROL_NOT_A_MEMBER`    | 404  | That person is not a member of this team.                                               | the target membership is missing, or `leave` finds the scope missing                                               |
 | `E_ACCESS_CONTROL_USER_NOT_FOUND`  | 404  | That person does not exist.                                                             | `add` for a missing users row                                                                                      |
 | `E_ACCESS_CONTROL_ALREADY_MEMBER`  | 409  | That person is already a member of this team.                                           | add or accept on an existing membership                                                                            |
-| `E_ACCESS_CONTROL_UNKNOWN_ROLE`    | 422  | That role does not exist.                                                               | a role outside the tuple                                                                                           |
+| `E_ACCESS_CONTROL_UNKNOWN_ROLE`    | 422  | That role does not exist.                                                               | a role outside the configured roles                                                                                |
 | `E_ACCESS_CONTROL_RANK_TOO_LOW`    | 403  | You cannot manage someone with a higher role.                                           | rank rules                                                                                                         |
 | `E_ACCESS_CONTROL_OWNER_PROTECTED` | 409  | The owner cannot be changed, suspended or removed except through an ownership transfer. | owner targeted, assigned, or leaving                                                                               |
 | `E_ACCESS_CONTROL_SELF_MANAGEMENT` | 409  | You cannot change your own role or status.                                              | self role or status change; transfer to self                                                                       |
@@ -1060,7 +1060,7 @@ Each milestone is one pull request, passes the gate, and lists its tests by name
   concurrent `transferOwnership` twice, and transfer versus remove: exactly one active owner remains;
   each `transferOwnership` error code; `add` for a missing user → `USER_NOT_FOUND`; non-manager gets 403,
   not 404, for a missing target; `identityRoles` maps (actor active only, target includes suspended);
-  `assertCanAdministerIdentity` allowed and `FORBIDDEN`; a stored role outside the tuple → `can` false,
+  `assertCanAdministerIdentity` allowed and `FORBIDDEN`; a stored role outside the configured roles → `can` false,
   `decideManagement` `UNKNOWN_ROLE`; `SCOPE_NOT_FOUND`; cursor paging across equal `created_at`;
   caller-supplied `trx` path and package-owned path both covered; deleting a scope or user row with
   memberships still present fails on the `RESTRICT` key; `removeAllForScope` emits one
@@ -1072,7 +1072,7 @@ Each milestone is one pull request, passes the gate, and lists its tests by name
   suspended 403, malformed scope 403, member sets `ctx.membership`; route without middleware has no
   membership; **kit middleware only (no `middleware.auth()`)**: member request sets `ctx.membership` and
   `bouncer.allows` works; named `middleware.scope()` and `.use(scopeMiddleware())` behave the same; a
-  stored role outside the tuple → 403. Payload: null, suspended, editor shapes.
+  stored role outside the configured roles → 403. Payload: null, suspended, editor shapes.
 - **M4:** invite allowed/denied per rule and per admission state; manage and list per scope; one
   address invited to two scopes accepted once → two memberships (scope locks and events in ascending
   `String(scope)` order); acceptance via `invitation_match`
