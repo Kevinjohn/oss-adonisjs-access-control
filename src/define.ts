@@ -177,13 +177,11 @@ function requireOwnerDemotedTo(
 function requireRoles(config: AccessControlConfig<any, any>): Map<string, number> {
   const roles: unknown = config.roles
   const roleRanks: unknown = (config as { roleRanks?: unknown }).roleRanks
-  const isRoleList = (names: readonly unknown[]) =>
-    Array.isArray(roles) &&
-    names.length === roles.length &&
-    names.every((name, index) => name === roles[index])
-  if (isPlainObject(roleRanks) && isRoleList(Object.keys(roleRanks))) {
+  if (Array.isArray(roles) && isPlainObject(roleRanks)) {
     const ranks = requireRoleRanks(roleRanks)
-    if (isRoleList([...ranks.keys()])) return ranks
+    const names = [...ranks.keys()]
+    if (names.length === roles.length && names.every((name, index) => name === roles[index]))
+      return ranks
   }
   return requireRoleRanks(roles)
 }
