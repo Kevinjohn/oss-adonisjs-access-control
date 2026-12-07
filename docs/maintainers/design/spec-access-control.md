@@ -340,7 +340,12 @@ export function defineAccessControl<
 // `const` type parameters are required: without them roles infer as string[] and the compile-time
 // key checks disappear. The returned instance carries R and P for RoleOf / PermissionKeyOf.
 
-export interface AccessControlConfig<R extends RoleInput, P extends PermissionMap<RoleNameOf<R>>> {
+// P is checked against the roles through `permissions`, so code holding an instance can name P
+// with a looser constraint.
+export interface AccessControlConfig<
+  R extends RoleInput,
+  P extends PermissionMap<string> = PermissionMap<RoleNameOf<R>>,
+> {
   /** A tuple, lowest rank first, where the rank is the index; or a map from role name to tier. */
   roles: R
   /** Optional. Must be the last role and alone on the highest rank when set. Enables owner rules. */
@@ -354,7 +359,7 @@ export interface AccessControlConfig<R extends RoleInput, P extends PermissionMa
   /** Memberships table name. Default 'memberships'. Set it when the app already has that table. */
   membershipsTable?: string
   /** resource -> action -> grant. Must include the reserved keys. */
-  permissions: P
+  permissions: P & PermissionMap<RoleNameOf<R>>
   /**
    * Awaited inside every membership write transaction after the write. Throwing rolls back
    * the package-owned transaction; a caller-owned transaction must roll back on failure.

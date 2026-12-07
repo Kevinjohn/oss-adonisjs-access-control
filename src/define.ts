@@ -264,7 +264,7 @@ function deepFreeze<T>(value: T): T {
  */
 export class AccessControl<
   const R extends RoleInput = RoleInput,
-  const P extends PermissionMap<RoleNameOf<R>> = PermissionMap<RoleNameOf<R>>,
+  const P extends PermissionMap<string> = PermissionMap<RoleNameOf<R>>,
 > {
   /** The validated, frozen configuration. */
   readonly config: ResolvedAccessControlConfig<R, P>

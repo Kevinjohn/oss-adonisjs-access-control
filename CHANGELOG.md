@@ -15,6 +15,8 @@
 - The instance and its `config` expose `roleRanks` and the resolved `ownerDemotedTo`.
   `config.roles` lists the roles lowest rank first for a map too, and `rank(role)` returns the
   tier. Rebuild a tiered configuration with `roles: accessControl.roleRanks`.
+- An instance typed with its own roles is assignable to a bare `AccessControl`, so it can be
+  passed to the doctor and other functions that take any configuration.
 - The exported `RoleInput`, `RoleNameOf`, `RoleListOf` and `PermissionGrant` types describe the
   new shapes.
 
@@ -23,9 +25,9 @@
 - **Breaking for TypeScript only:** the bare `AccessControl` and `ResolvedAccessControlConfig`
   types, such as the `services/main` singleton, now type each permission value as a role name or
   a list of role names. Code reading `config.permissions` through them handles both. A function
-  generic over a configuration constrains `R extends RoleInput` and
-  `P extends PermissionMap<RoleNameOf<R>>` instead of a string tuple and `R[number]`.
-  Configuration files need no change.
+  that passes a generic configuration to `defineAccessControl` constrains `R extends RoleInput`
+  and `P extends PermissionMap<RoleNameOf<R>>` instead of a string tuple and `R[number]`.
+  Functions that take an `AccessControl` instance, and configuration files, need no change.
 
 ## 0.10.1 - 2026-12-07
 

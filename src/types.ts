@@ -168,7 +168,10 @@ export type PermissionMap<Role extends string> = Record<
 }
 
 /** The configuration accepted by `defineAccessControl`. */
-export interface AccessControlConfig<R extends RoleInput, P extends PermissionMap<RoleNameOf<R>>> {
+export interface AccessControlConfig<
+  R extends RoleInput,
+  P extends PermissionMap<string> = PermissionMap<RoleNameOf<R>>,
+> {
   /**
    * A tuple, lowest rank first, where the rank is the index; or a map from role name to tier,
    * where roles on the same tier are peers.
@@ -191,7 +194,7 @@ export interface AccessControlConfig<R extends RoleInput, P extends PermissionMa
    * resource -> action -> grant. A role name grants that role and every higher rank; a list grants
    * exactly those roles. Must include the reserved keys.
    */
-  permissions: P
+  permissions: P & PermissionMap<RoleNameOf<R>>
   /**
    * Awaited inside every membership write transaction, after the write. Throwing rolls back a
    * package-owned transaction; in a caller-owned transaction it rejects the operation and the
@@ -205,11 +208,11 @@ export interface AccessControlConfig<R extends RoleInput, P extends PermissionMa
 /** The validated, frozen configuration carried by an `AccessControl` instance. */
 export type ResolvedAccessControlConfig<
   R extends RoleInput = RoleInput,
-  P extends PermissionMap<RoleNameOf<R>> = PermissionMap<RoleNameOf<R>>,
+  P extends PermissionMap<string> = PermissionMap<RoleNameOf<R>>,
 > = Readonly<
   Omit<
     AccessControlConfig<R, P>,
-    'roles' | 'ownerDemotedTo' | 'users' | 'scope' | 'permissions'
+    'roles' | 'ownerDemotedTo' | 'users' | 'scope' | 'permissions' | 'onMembershipChanged'
   > & {
     /**
      * Roles, lowest rank first; a tiered map is listed by tier, in declaration order within one.
@@ -228,6 +231,11 @@ export type ResolvedAccessControlConfig<
       }
     }
     readonly membershipsTable: string
+    /**
+     * Declared as a method so an instance typed with its own roles stays assignable to a bare
+     * `AccessControl`, which receives any role string.
+     */
+    onMembershipChanged?(change: MembershipChange<RoleNameOf<R>>, trx: Trx): Promise<void>
   }
 >
 

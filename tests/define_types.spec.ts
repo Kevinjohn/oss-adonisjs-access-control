@@ -1,5 +1,6 @@
 import { test } from '@japa/runner'
-import { type AccessControl, defineAccessControl, defineConfig } from '../index.ts'
+import { AccessControl, defineAccessControl, defineConfig } from '../index.ts'
+import type { DoctorInput } from '../src/doctor_types.ts'
 import type {
   AccessControlConfig,
   MembershipChange,
@@ -278,6 +279,48 @@ test('infers roles and keys from a tiered map with explicit grants (#265)', ({ e
         members: { list: 'viewer', manage: 'owner' },
         invitations: { manage: 'owner' },
       },
+    })
+  })
+})
+
+test('a typed instance fits bare and tuple-constrained signatures', ({ expectTypeOf }) => {
+  const shared = {
+    users: { table: 'users', keyType: 'integer' },
+    scope: { table: 'teams', keyType: 'integer' },
+  } as const
+  const tuple = defineAccessControl({
+    ...shared,
+    roles: ['viewer', 'admin'],
+    permissions: { members: { list: 'viewer', manage: 'admin' }, invitations: { manage: 'admin' } },
+    onMembershipChanged: async () => {},
+  })
+  const tiered = defineAccessControl({
+    ...shared,
+    roles: { viewer: 0, billing: 1, admin: 1 },
+    permissions: {
+      members: { list: ['billing', 'admin'], manage: ['admin'] },
+      invitations: { manage: ['admin'] },
+    },
+  })
+  expectTypeOf(tuple).toExtend<AccessControl>()
+  expectTypeOf(tiered).toExtend<AccessControl>()
+  expectTypeOf(tiered).toExtend<DoctorInput['access']>()
+
+  // A wrapper written before #265, constrained to a roles tuple, still compiles.
+  function legacy<
+    const R extends readonly [string, ...string[]],
+    const P extends PermissionMap<R[number]>,
+  >(access: AccessControl<R, P>): R[number][] {
+    return access.assignableRoles('admin')
+  }
+  expectTypeOf(legacy(tuple)).toEqualTypeOf<('viewer' | 'admin')[]>()
+
+  expectTypeOf(() => {
+    new AccessControl({
+      ...shared,
+      roles: ['viewer', 'admin'],
+      // @ts-expect-error the constructor checks grants against the roles too
+      permissions: { members: { list: 'ceo', manage: 'admin' }, invitations: { manage: 'admin' } },
     })
   })
 })
