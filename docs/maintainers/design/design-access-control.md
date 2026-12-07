@@ -45,7 +45,7 @@ Use these terms consistently in the package, docs and issues.
 | Scope / team            | The thing a user is a member of: a company, workspace, organisation or team. The app owns this table and names it. The package only stores its id as `scope_id`. |
 | Membership              | The link `user_id + scope_id + role + status`. Owned by this package.                                                                                            |
 | Role                    | A named, ranked level a member holds in one scope, e.g. `viewer < editor < admin < owner`. Declared in code.                                                     |
-| Permission key          | A `resource:action` string such as `project:write` (colon, so Edge `@can` works). Declared in code with the lowest role allowed.                                 |
+| Permission key          | A `resource:action` string such as `project:write` (colon, so Edge `@can` works). Declared in code with the lowest role allowed, or a list of roles (#265).      |
 | Owner role              | Optional. A role the config marks as the owner role, which turns on the one-owner rules.                                                                         |
 | Current scope           | The scope the current request is acting in, resolved by middleware.                                                                                              |
 | Invitation role / scope | Account Kit fields on an invitation. The kit stores them without interpreting them; this package interprets them. `scope` is proposed in Account Kit #768.       |
@@ -289,6 +289,8 @@ Each decision: what, why, rejected alternative.
 ### D3. Ranked roles, one role per membership
 
 - **What:** roles are an ordered list, lowest first. Each permission key names the lowest role allowed.
+  Amended by #265: roles may also be a map of tiers where peers share a rank, and a key may list
+  the exact roles that hold it; see spec section 2.
   A membership holds exactly one role.
 - **Why:** covers small products; makes "who may manage whom" a rank comparison.
 - **Rejected:** many-to-many roles; free permission sets per role; custom roles per team.
@@ -364,7 +366,9 @@ The owner chose "nothing yet" for creating the repository. No repo, no design is
 
 ### D12. Answers to the open questions (2026-11-05)
 
-- **Demotion on transfer:** the old owner drops to the highest non-owner role (e.g. `admin`). No config.
+- **Demotion on transfer:** the old owner drops to the highest non-owner role (e.g. `admin`). ~~No config.~~
+  Superseded by #265: `ownerDemotedTo` sets the role, and is required when peers share the rank below
+  the owner.
   **[owner]**
 - **Leaving a team:** any non-owner may always remove their own membership. Owners must transfer
   first. No config. **[owner]**
@@ -506,7 +510,7 @@ Deny by default. With optional owner role O:
   not stop the last manager leaving or being removed. A scope can end up with nobody able to
   administer it; recovery belongs to the application. With `ownerRole` set, the owner always remains.
 - **Owner role**: reached or left only through `transferOwnership`, which the current O runs; one
-  transaction demotes the old owner to the highest non-owner role (D12) and promotes the new one, who
+  transaction demotes the old owner to `ownerDemotedTo` (D12, #265) and promotes the new one, who
   must already be an active member.
 - **Identity operations across scopes [review]** (password reset, session revocation by another member):
   - Pure predicate `canAdministerIdentity(actorRoles: Map<scopeId, Role>, targetRoles: Map<scopeId,
