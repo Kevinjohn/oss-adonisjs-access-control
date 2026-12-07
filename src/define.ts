@@ -169,12 +169,31 @@ function requireOwnerDemotedTo(
   return below[0]
 }
 
+/**
+ * The ranks of the configured roles. A spread of a resolved `config` carries `roleRanks` beside
+ * the ordered list; when both describe the same roles in the same order, the ranks keep peers on
+ * one tier. Any other `roles` value replaces them.
+ */
+function requireRoles(config: AccessControlConfig<any, any>): Map<string, number> {
+  const roles: unknown = config.roles
+  const roleRanks: unknown = (config as { roleRanks?: unknown }).roleRanks
+  const isRoleList = (names: readonly unknown[]) =>
+    Array.isArray(roles) &&
+    names.length === roles.length &&
+    names.every((name, index) => name === roles[index])
+  if (isPlainObject(roleRanks) && isRoleList(Object.keys(roleRanks))) {
+    const ranks = requireRoleRanks(roleRanks)
+    if (isRoleList([...ranks.keys()])) return ranks
+  }
+  return requireRoleRanks(roles)
+}
+
 /** Validation per specification 2.3; returns the matrix the rules read and the demotion role. */
 function requireRoleMatrix(config: AccessControlConfig<any, any>): {
   matrix: RoleMatrix
   ownerDemotedTo: string | undefined
 } {
-  const ranks = requireRoleRanks(config.roles)
+  const ranks = requireRoles(config)
   const roles = Object.freeze([...ranks.keys()])
   const permissions: unknown = config.permissions
   if (typeof permissions !== 'object' || permissions === null)

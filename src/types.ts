@@ -216,7 +216,7 @@ export type ResolvedAccessControlConfig<
   > & {
     /**
      * Roles, lowest rank first; a tiered map is listed by tier, in declaration order within one.
-     * Pass `roles: roleRanks` to rebuild a configuration that keeps the tiers.
+     * A configuration rebuilt from a spread of `config` keeps the tiers from `roleRanks`.
      */
     readonly roles: RoleListOf<R>
     /** Each role's rank: the tuple index, or the tier from the map. */

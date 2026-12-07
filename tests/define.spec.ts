@@ -280,21 +280,32 @@ test.group('defineAccessControl: tiered roles and explicit grants (#265)', () =>
       assert.isUndefined((ac.roleRanks as Record<string, unknown>)[role], role)
   })
 
-  test('rebuilding keeps the tiers with roles: roleRanks; a plain spread orders peers', ({
-    assert,
-  }) => {
+  test('rebuilding from a spread of the config keeps the tiers', ({ assert }) => {
     const original = defineAccessControl(tiered)
-    const rebuilt = defineAccessControl({
-      ...original.config,
-      roles: original.roleRanks,
-      membershipsTable: 'team_members',
-    })
-    assert.deepEqual({ ...rebuilt.roleRanks }, { ...original.roleRanks })
-    assert.equal(rebuilt.rank('billing'), rebuilt.rank('editor'))
-    assert.equal(rebuilt.ownerDemotedTo, 'admin')
-    const flattened = defineAccessControl({ ...original.config })
-    assert.deepEqual([...flattened.roles], [...original.roles])
-    assert.isBelow(flattened.rank('billing'), flattened.rank('editor'))
+    for (const rebuilt of [
+      defineAccessControl({ ...original.config, membershipsTable: 'team_members' }),
+      defineAccessControl({ ...original.config, roles: original.roleRanks }),
+    ]) {
+      assert.deepEqual({ ...rebuilt.roleRanks }, { ...original.roleRanks })
+      assert.deepEqual([...rebuilt.roles], [...original.roles])
+      assert.equal(rebuilt.rank('billing'), rebuilt.rank('editor'))
+      assert.equal(rebuilt.ownerDemotedTo, 'admin')
+    }
+  })
+
+  test('a roles list that differs from the spread ranks replaces them', ({ assert }) => {
+    const original = defineAccessControl(tiered)
+    const roles = ['viewer', 'auditor', 'editor', 'billing', 'admin', 'owner'] as const
+    const reordered = defineAccessControl({ ...original.config, roles })
+    assert.deepEqual([...reordered.roles], [...roles])
+    assert.equal(reordered.rank('billing'), 3)
+    // Same roles in rank order, but the ranks put them in another order: the list wins.
+    const listed = [...original.roles]
+    const ranks = Object.fromEntries(listed.map((role, index) => [role, listed.length - index]))
+    const input = { ...original.config, roleRanks: ranks }
+    const inverted = defineAccessControl(input)
+    assert.deepEqual([...inverted.roles], listed)
+    assert.equal(inverted.rank('billing'), listed.indexOf('billing'))
   })
 
   test('rejects roles that are neither a tuple nor a plain map of ranks', ({ assert }) => {

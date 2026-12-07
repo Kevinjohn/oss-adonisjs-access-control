@@ -14,7 +14,8 @@
   `members:manage` and `invitations:manage`. A tuple whose grants name roles always meets both.
 - The instance and its `config` expose `roleRanks` and the resolved `ownerDemotedTo`.
   `config.roles` lists the roles lowest rank first for a map too, and `rank(role)` returns the
-  tier. Rebuild a tiered configuration with `roles: accessControl.roleRanks`.
+  tier. A configuration rebuilt from a spread of `config` keeps its tiers; a different `roles`
+  value replaces them.
 - An instance typed with its own roles is assignable to a bare `AccessControl`, so it can be
   passed to the doctor and other functions that take any configuration.
 - The exported `RoleInput`, `RoleNameOf`, `RoleListOf` and `PermissionGrant` types describe the

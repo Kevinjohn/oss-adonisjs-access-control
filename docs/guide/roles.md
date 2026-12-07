@@ -57,18 +57,15 @@ its rank, and `rank(role)` returns the tier.
 
 `defineConfig` copies and freezes the resolved configuration. The caller's input object
 remains writable, but `config` on the returned instance exposes readonly roles, ranks, table
-settings and permission entries. To build a second configuration from it and keep the tiers,
-pass the ranks back as the roles:
+settings and permission entries. A second configuration built from a spread keeps the tiers,
+because `config` carries `roleRanks` beside the ordered list:
 
 ```ts
-defineConfig({
-  ...accessControl.config,
-  roles: accessControl.roleRanks,
-  membershipsTable: 'team_members',
-})
+defineConfig({ ...accessControl.config, membershipsTable: 'team_members' })
 ```
 
-A plain spread passes the ordered list, which turns peers into consecutive ranks.
+Setting `roles` in the spread to a list in another order, or to other roles, replaces the tiers;
+`roles: accessControl.roleRanks` gives the same tiers explicitly.
 
 `ownerRole`, when set, must be the last role and the only role on the highest rank, and must hold
 the three reserved keys below. The owner of

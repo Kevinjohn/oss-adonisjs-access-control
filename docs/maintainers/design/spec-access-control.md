@@ -394,8 +394,9 @@ export type PermissionKeyOf<P> = {
   characters.
 - **Ranks and grants (#265) [decided].** A tuple's rank is the index; a map's rank is the tier.
   The instance and its `config` expose `roles` (lowest rank first; declaration order within a
-  tier), `roleRanks` and the resolved `ownerDemotedTo`; `roles: access.roleRanks` rebuilds a
-  configuration with the tiers. A role-name grant holds for that role and every higher rank; a
+  tier), `roleRanks` and the resolved `ownerDemotedTo`; a spread of `config` rebuilds a
+  configuration with the tiers: when `roles` lists exactly the `roleRanks` roles in rank order,
+  the ranks are used; any other `roles` value replaces them. A role-name grant holds for that role and every higher rank; a
   list holds for exactly the roles listed, with nothing inherited.
 
 ### 2.3 Boot validation
