@@ -306,6 +306,15 @@ test.group('defineAccessControl: tiered roles and explicit grants (#265)', () =>
     const inverted = defineAccessControl(input)
     assert.deepEqual([...inverted.roles], listed)
     assert.equal(inverted.rank('billing'), listed.indexOf('billing'))
+    const extended = defineAccessControl({
+      ...original.config,
+      ownerRole: undefined,
+      ownerDemotedTo: undefined,
+      onMembershipChanged: undefined,
+      roles: [...original.roles, 'ceo'],
+    })
+    assert.deepEqual([...extended.roles], [...listed, 'ceo'])
+    assert.equal(extended.rank('ceo'), listed.length)
   })
 
   test('rejects roles that are neither a tuple nor a plain map of ranks', ({ assert }) => {
