@@ -39,7 +39,6 @@ The same rules as `CONTRIBUTING.md`; every change follows them.
 - `pnpm check:changed` — runs checks selected for changed files.
 - `pnpm precompile` — runs `pnpm lint` before compilation.
 - `pnpm compile` — compiles the package and emits declarations.
-- `pnpm postcompile` — copies configure templates into the build output.
 - `pnpm build` — runs `pnpm compile`.
 - `pnpm docs:api` — generates the API reference.
 - `pnpm docs:dev` — generates the API reference and serves the documentation site.
