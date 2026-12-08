@@ -2,9 +2,10 @@
 import { defineConfig } from '@kevinjohn/adonisjs-access-control'
 
 /**
- * Roles from lowest to highest; the owner role, when set, is the last one. Each permission key
- * names the lowest role allowed. The keys members:list, members:manage and invitations:manage
- * are required. Renaming or removing a role needs a data migration; see the roles guide.
+ * Roles from lowest to highest; the owner role, when set, is the last one. A map such as
+ * { viewer: 0, billing: 1, editor: 1, admin: 2, owner: 3 } puts peers on one tier. Each permission
+ * key names the lowest role allowed, or { only: [...] } for exactly the roles listed. The keys
+ * members:list, members:manage and invitations:manage are required. Renaming or removing a role needs a data migration; see the roles guide.
  */
 export default defineConfig({
   roles: ['viewer', 'editor', 'admin', 'owner'],
