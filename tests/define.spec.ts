@@ -473,7 +473,7 @@ test.group('defineAccessControl: tiered roles and explicit grants (#265)', () =>
         ownerDemotedTo: undefined,
         permissions: ownerGrants,
       }),
-      /ownerDemotedTo is required: "admin", "auditor" share the highest rank below ownerRole/
+      /ownerDemotedTo is required: "admin", "auditor" share the highest rank below ownerRole; set ownerDemotedTo to one of them/
     )
     const defaulted = defineAccessControl({
       ...tiered,
@@ -550,7 +550,9 @@ test.group('defineAccessControl: tiered roles and explicit grants (#265)', () =>
       assertInvalidConfig(
         assert,
         invalid({ ...tiered, roles: { viewer: 0, admin: 1, owner: 2 }, permissions }),
-        new RegExp(`ownerRole "owner" must hold the reserved key ${resource}:${action}`)
+        new RegExp(
+          `ownerRole "owner" must hold the reserved key ${resource}:${action}; add "owner" to its \\{ only: \\[\\.\\.\\.\\] \\} list`
+        )
       )
     }
     defineAccessControl({

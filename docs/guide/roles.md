@@ -81,7 +81,8 @@ the key:
 
 - A role name, such as `read: 'viewer'`, grants the key to that role and every role of higher
   rank. With a tiered map the role must be alone on its tier; on a shared tier, which peers hold
-  the key is ambiguous, and boot refuses the configuration.
+  the key is ambiguous, and boot refuses the configuration. TypeScript does not catch this;
+  the boot error names the peers.
 - `{ only: [...] }`, such as `manage: { only: ['billing', 'owner'] }`, grants the key to exactly
   those roles. Nothing is inherited: include the owner role and any higher role that should hold
   the key. The reserved keys below accept `only` as well; with `ownerRole` set, each must include
@@ -90,7 +91,8 @@ the key:
 A bare array, such as `manage: ['billing', 'owner']`, is refused at boot and in TypeScript, so
 `'editor'` and `['editor']` can never be mixed up.
 
-Three keys are required because the package uses them:
+Three keys are required because the package uses them. They follow the same rules as any other
+key, so a role on a shared tier needs `{ only: [...] }` here too:
 
 | Key                  | Used by                                            |
 | -------------------- | -------------------------------------------------- |

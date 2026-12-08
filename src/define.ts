@@ -161,7 +161,9 @@ function requireOwnerDemotedTo(
   // A list grant inherits nothing, so the owner must be listed to stay in charge of the scope.
   for (const key of reservedKeys)
     if (!rolesByPermission.get(key)!.has(highest))
-      throw createInvalidConfigError(`ownerRole "${highest}" must hold the reserved key ${key}`)
+      throw createInvalidConfigError(
+        `ownerRole "${highest}" must hold the reserved key ${key}; add "${highest}" to its { only: [...] } list`
+      )
   if (ownerDemotedTo !== undefined) {
     if (
       typeof ownerDemotedTo !== 'string' ||
@@ -176,7 +178,7 @@ function requireOwnerDemotedTo(
   const below = listRolesOnRank(ranks, ranks.get(roles[roles.length - 2])!)
   if (below.length > 1)
     throw createInvalidConfigError(
-      `ownerDemotedTo is required: ${below.map((role) => `"${role}"`).join(', ')} share the highest rank below ownerRole`
+      `ownerDemotedTo is required: ${below.map((role) => `"${role}"`).join(', ')} share the highest rank below ownerRole; set ownerDemotedTo to one of them`
     )
   return below[0]
 }

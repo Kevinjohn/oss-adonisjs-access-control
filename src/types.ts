@@ -148,7 +148,8 @@ export type RoleListOf<R extends RoleInput> = R extends readonly string[]
 
 /**
  * Who holds a permission: a role name grants it to that role and every role ranked above it;
- * `{ only: [...] }` grants it to exactly the roles listed.
+ * `{ only: [...] }` grants it to exactly the roles listed. A bare array is not a grant: wrap it
+ * as `{ only: [...] }`.
  */
 export type PermissionGrant<Role extends string> =
   Role | { readonly only: readonly [Role, ...Role[]] }

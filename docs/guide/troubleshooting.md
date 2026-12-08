@@ -19,7 +19,7 @@ status and message. For setup, see [getting started](getting-started.md) and the
 | `no database is attached; register the provider or call attach(db, runner) first`.                             | `memberships` was used on an instance the provider never attached, often in a script or a unit test.                                                                                                                                                      | Register `@kevinjohn/adonisjs-access-control/access_control_provider` and boot the application before using the service.                                                                                            |
 | Importing `services/main` fails with `services/main requires an AdonisJS application` (`E_RUNTIME_EXCEPTION`). | The module was imported where AdonisJS has not created an application, such as a plain Node.js script or a unit test that does not boot one.                                                                                                              | Import `services/main` only inside the application, or build and `attach` an `AccessControl` yourself in the script.                                                                                                |
 
-`defineAccessControl` validates the declaration when `config/access_control.ts` loads, without
+`defineConfig` (an alias of `defineAccessControl`) validates the declaration when `config/access_control.ts` loads, without
 reading the database. An invalid declaration raises AdonisJS's `InvalidArgumentsException` and
 names the problem after `access-control: invalid configuration:`. Invalid stored membership rows
 raise `E_ACCESS_CONTROL_INVALID_CONFIG` at read time.
