@@ -249,16 +249,16 @@ test.group('defineAccessControl: tiered roles and explicit grants (#265)', () =>
     const ac = defineAccessControl(base)
     assert.deepEqual({ ...ac.roleRanks }, { viewer: 0, editor: 1, admin: 2, owner: 3 })
     assert.isTrue(Object.isFrozen(ac.roleRanks))
-    assert.strictEqual(ac.roleRanks, ac.config.roleRanks)
     assert.equal(ac.ownerDemotedTo, 'admin')
-    assert.equal(ac.config.ownerDemotedTo, 'admin')
+    assert.isUndefined(ac.config.ownerDemotedTo)
     assert.isUndefined(defineAccessControl({ ...base, ownerRole: undefined }).ownerDemotedTo)
   })
 
   test('a map lists roles by tier, in declaration order within a tier', ({ assert }) => {
+    const roles = { owner: 30, billing: 10, viewer: 0, editor: 10, admin: 20 }
     const ac = defineAccessControl({
       ...tiered,
-      roles: { owner: 30, billing: 10, viewer: 0, editor: 10, admin: 20 },
+      roles,
       permissions: { ...tiered.permissions, project: { read: 'viewer', write: ['editor'] } },
     })
     assert.deepEqual([...ac.roles], ['viewer', 'billing', 'editor', 'admin', 'owner'])
@@ -267,7 +267,8 @@ test.group('defineAccessControl: tiered roles and explicit grants (#265)', () =>
       { ...ac.roleRanks },
       { viewer: 0, billing: 10, editor: 10, admin: 20, owner: 30 }
     )
-    assert.strictEqual(ac.config.roles, ac.roles)
+    assert.deepEqual(ac.config.roles, roles)
+    assert.isTrue(Object.isFrozen(ac.config.roles))
     assert.equal(ac.ownerDemotedTo, 'admin')
     assert.equal(ac.rank('editor'), 10)
   })
@@ -288,43 +289,12 @@ test.group('defineAccessControl: tiered roles and explicit grants (#265)', () =>
     ]) {
       assert.deepEqual({ ...rebuilt.roleRanks }, { ...original.roleRanks })
       assert.deepEqual([...rebuilt.roles], [...original.roles])
-      assert.equal(rebuilt.rank('billing'), rebuilt.rank('editor'))
       assert.equal(rebuilt.ownerDemotedTo, 'admin')
     }
-  })
-
-  test('a roles list that differs from the spread ranks replaces them', ({ assert }) => {
-    const original = defineAccessControl(tiered)
     const roles = ['viewer', 'auditor', 'editor', 'billing', 'admin', 'owner'] as const
-    const reordered = defineAccessControl({ ...original.config, roles })
-    assert.deepEqual([...reordered.roles], [...roles])
-    assert.equal(reordered.rank('billing'), 3)
-    // Same roles in rank order, but the ranks put them in another order: the list wins.
-    const listed = [...original.roles]
-    const ranks = Object.fromEntries(listed.map((role, index) => [role, listed.length - index]))
-    const input = { ...original.config, roleRanks: ranks }
-    const inverted = defineAccessControl(input)
-    assert.deepEqual([...inverted.roles], listed)
-    assert.equal(inverted.rank('billing'), listed.indexOf('billing'))
-    // A roleRanks key that no instance produced is not read, valid or not.
-    for (const stray of [
-      { viewer: 0, auditor: 0, billing: 0, editor: 0, admin: 0, owner: 1 },
-      {},
-    ]) {
-      const strayInput = { ...tiered, roles: original.roles, roleRanks: stray }
-      const ac = defineAccessControl(strayInput)
-      assert.deepEqual([...ac.roles], listed)
-      assert.equal(ac.rank('editor'), listed.indexOf('editor'))
-    }
-    const extended = defineAccessControl({
-      ...original.config,
-      ownerRole: undefined,
-      ownerDemotedTo: undefined,
-      onMembershipChanged: undefined,
-      roles: [...original.roles, 'ceo'],
-    })
-    assert.deepEqual([...extended.roles], [...listed, 'ceo'])
-    assert.equal(extended.rank('ceo'), listed.length)
+    const relisted = defineAccessControl({ ...original.config, roles })
+    assert.deepEqual([...relisted.roles], [...roles])
+    assert.equal(relisted.rank('billing'), 3)
   })
 
   test('rejects roles that are neither a tuple nor a plain map of ranks', ({ assert }) => {
@@ -541,7 +511,8 @@ test.group('defineAccessControl: tiered roles and explicit grants (#265)', () =>
     assert.deepEqual((ac.config.permissions as any).project.write, ['editor', 'owner'])
     assert.isFalse(ac.can('viewer', 'project:write'))
     assert.equal(ac.rank('viewer'), 0)
-    assert.equal(ac.config.roleRanks.viewer, 0)
+    assert.equal((ac.config.roles as Record<string, number>).viewer, 0)
+    assert.isTrue(Object.isFrozen(ac.config.roles))
   })
 
   test('rejects an owner role that does not hold every reserved key', ({ assert }) => {

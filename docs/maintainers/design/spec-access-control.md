@@ -393,10 +393,9 @@ export type PermissionKeyOf<P> = {
 - Resource and action names: `^[a-z][a-zA-Z0-9]*$`. Role names: `^[a-z][a-z0-9_-]*$`, at most 32
   characters.
 - **Ranks and grants (#265) [decided].** A tuple's rank is the index; a map's rank is the tier.
-  The instance and its `config` expose `roles` (lowest rank first; declaration order within a
-  tier), `roleRanks` and the resolved `ownerDemotedTo`; a spread of `config` rebuilds a
-  configuration with the tiers: when `roles` lists exactly the `roleRanks` roles in rank order,
-  the ranks are used; any other `roles` value replaces them. A role-name grant holds for that role and every higher rank; a
+  The instance exposes `roles` (lowest rank first; declaration order within a tier), `roleRanks`
+  and the resolved `ownerDemotedTo`. `config` keeps `roles` and `ownerDemotedTo` as given, so a
+  spread of `config` rebuilds the same configuration. A role-name grant holds for that role and every higher rank; a
   list holds for exactly the roles listed, with nothing inherited.
 
 ### 2.3 Boot validation

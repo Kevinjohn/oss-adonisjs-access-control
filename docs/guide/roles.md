@@ -49,23 +49,19 @@ export default defineConfig({
 
 Here `admin` outranks `billing` and may manage billing members, but it does not hold
 `billing:manage`, and `billing` does not hold `project:write`. A tuple is the same as a map whose
-tiers are the positions, so existing configurations need no change.
+tiers are the positions.
 
-`accessControl.roles` and `accessControl.config.roles` list the roles lowest rank first; with a
-map, roles on one tier keep their declaration order. `accessControl.roleRanks` maps each role to
-its rank, and `rank(role)` returns the tier.
+`accessControl.roles` lists the roles lowest rank first; with a map, roles on one tier keep their
+declaration order. `accessControl.roleRanks` maps each role to its rank, and `rank(role)` returns
+the tier.
 
-`defineConfig` copies and freezes the resolved configuration. The caller's input object
-remains writable, but `config` on the returned instance exposes readonly roles, ranks, table
-settings and permission entries. A second configuration built from a spread keeps the tiers,
-because `config` carries `roleRanks` beside the ordered list:
+`defineConfig` copies and freezes the configuration. The caller's input object remains writable,
+but `config` on the returned instance is readonly. `config.roles` and `config.ownerDemotedTo` stay
+as written, so a second configuration built from a spread keeps the tiers:
 
 ```ts
 defineConfig({ ...accessControl.config, membershipsTable: 'team_members' })
 ```
-
-Setting `roles` in the spread to a list in another order, or to other roles, replaces the tiers;
-`roles: accessControl.roleRanks` gives the same tiers explicitly.
 
 `ownerRole`, when set, must be the last role and the only role on the highest rank, and must hold
 the three reserved keys below. The owner of

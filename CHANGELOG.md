@@ -12,23 +12,13 @@
   role on the highest rank below the owner, and is required when several roles share that rank.
 - `ownerRole` must be the only role on the highest rank and must hold `members:list`,
   `members:manage` and `invitations:manage`. A tuple whose grants name roles always meets both.
-- The instance and its `config` expose `roleRanks` and the resolved `ownerDemotedTo`.
-  `config.roles` lists the roles lowest rank first for a map too, and `rank(role)` returns the
-  tier. A configuration rebuilt from a spread of `config` keeps its tiers; a different `roles`
-  value replaces them.
+- The instance exposes `roles` (lowest rank first, for a map too), `roleRanks` and the resolved
+  `ownerDemotedTo`; `rank(role)` returns the tier. `config` keeps `roles` and `ownerDemotedTo` as
+  given, so a configuration rebuilt from a spread of `config` keeps its tiers.
 - An instance typed with its own roles is assignable to a bare `AccessControl`, so it can be
   passed to the doctor and other functions that take any configuration.
 - The exported `RoleInput`, `RoleNameOf`, `RoleListOf` and `PermissionGrant` types describe the
   new shapes.
-
-### Upgrading
-
-- **Breaking for TypeScript only:** the bare `AccessControl` and `ResolvedAccessControlConfig`
-  types, such as the `services/main` singleton, now type each permission value as a role name or
-  a list of role names. Code reading `config.permissions` through them handles both. A function
-  that passes a generic configuration to `defineAccessControl` constrains `R extends RoleInput`
-  and `P extends PermissionMap<RoleNameOf<R>>` instead of a string tuple and `R[number]`.
-  Functions that take an `AccessControl` instance, and configuration files, need no change.
 
 ## 0.10.2 - 2026-12-07
 

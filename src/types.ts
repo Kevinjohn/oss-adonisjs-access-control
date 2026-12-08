@@ -212,17 +212,10 @@ export type ResolvedAccessControlConfig<
 > = Readonly<
   Omit<
     AccessControlConfig<R, P>,
-    'roles' | 'ownerDemotedTo' | 'users' | 'scope' | 'permissions' | 'onMembershipChanged'
+    'roles' | 'users' | 'scope' | 'permissions' | 'onMembershipChanged'
   > & {
-    /**
-     * Roles, lowest rank first; a tiered map is listed by tier, in declaration order within one.
-     * A configuration rebuilt from a spread of `config` keeps the tiers from `roleRanks`.
-     */
-    readonly roles: RoleListOf<R>
-    /** Each role's rank: the tuple index, or the tier from the map. */
-    readonly roleRanks: Readonly<Record<RoleNameOf<R>, number>>
-    /** The role a previous owner takes on transfer; `undefined` without an owner role. */
-    readonly ownerDemotedTo: RoleNameOf<R> | undefined
+    /** The `roles` setting as given, so a configuration rebuilt from a spread keeps its tiers. */
+    readonly roles: Readonly<R>
     readonly users: Readonly<AccessControlConfig<R, P>['users']>
     readonly scope: Readonly<AccessControlConfig<R, P>['scope']>
     readonly permissions: {

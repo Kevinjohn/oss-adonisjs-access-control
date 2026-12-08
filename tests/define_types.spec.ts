@@ -182,10 +182,10 @@ test('infers roles and keys from a tiered map with explicit grants (#265)', ({ e
   >()
   expectTypeOf(tiered.roles).toEqualTypeOf<readonly [Role, ...Role[]]>()
   expectTypeOf(tiered.roleRanks).toEqualTypeOf<Readonly<Record<Role, number>>>()
-  expectTypeOf(tiered.config.roles).toEqualTypeOf<readonly [Role, ...Role[]]>()
-  // The bare instance type, as `services/main` returns it, still lists roles as an array.
-  expectTypeOf<AccessControl['config']['roles']>().toExtend<readonly string[]>()
-  expectTypeOf<ResolvedAccessControlConfig['roles']>().toExtend<readonly string[]>()
+  // `config.roles` keeps the shape it was given; the instance lists the roles.
+  expectTypeOf(tiered.config.roles).toExtend<Readonly<Record<Role, number>>>()
+  expectTypeOf<AccessControl['config']['roles']>().toEqualTypeOf<Readonly<RoleInput>>()
+  expectTypeOf<ResolvedAccessControlConfig['roles']>().toEqualTypeOf<Readonly<RoleInput>>()
   expectTypeOf(tiered.ownerDemotedTo).toEqualTypeOf<Role | undefined>()
   expectTypeOf(tiered.assignableRoles('admin')).toEqualTypeOf<Role[]>()
   type Active = NonNullable<Awaited<ReturnType<typeof tiered.memberships.findActive>>>
@@ -283,7 +283,7 @@ test('infers roles and keys from a tiered map with explicit grants (#265)', ({ e
   })
 })
 
-test('a typed instance fits bare and tuple-constrained signatures', ({ expectTypeOf }) => {
+test('a typed instance fits the bare AccessControl type', ({ expectTypeOf }) => {
   const shared = {
     users: { table: 'users', keyType: 'integer' },
     scope: { table: 'teams', keyType: 'integer' },
@@ -305,15 +305,6 @@ test('a typed instance fits bare and tuple-constrained signatures', ({ expectTyp
   expectTypeOf(tuple).toExtend<AccessControl>()
   expectTypeOf(tiered).toExtend<AccessControl>()
   expectTypeOf(tiered).toExtend<DoctorInput['access']>()
-
-  // A wrapper written before #265, constrained to a roles tuple, still compiles.
-  function legacy<
-    const R extends readonly [string, ...string[]],
-    const P extends PermissionMap<R[number]>,
-  >(access: AccessControl<R, P>): R[number][] {
-    return access.assignableRoles('admin')
-  }
-  expectTypeOf(legacy(tuple)).toEqualTypeOf<('viewer' | 'admin')[]>()
 
   expectTypeOf(() => {
     new AccessControl({
