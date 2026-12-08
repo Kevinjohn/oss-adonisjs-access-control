@@ -91,7 +91,7 @@ function listRolesOnRank(ranks: ReadonlyMap<string, number>, roleRank: number): 
   return [...ranks].filter(([, candidate]) => candidate === roleRank).map(([role]) => role)
 }
 
-/** The roles holding one permission: a role and every higher rank, or exactly the roles listed. */
+/** The roles holding one permission: a role and every higher rank, or exactly the `only` roles. */
 function requireGrant(
   key: string,
   grant: unknown,
@@ -108,14 +108,26 @@ function requireGrant(
         `permission ${key} names "${grant}", which shares its rank with ${peers
           .filter((peer) => peer !== grant)
           .map((peer) => `"${peer}"`)
-          .join(', ')}; list the roles that hold it instead`
+          .join(', ')}; write { only: [...] } with the roles that hold it`
       )
     return new Set([...ranks].filter(([, roleRank]) => roleRank >= minimum).map(([role]) => role))
   }
-  if (!Array.isArray(grant) || grant.length === 0)
-    throw createInvalidConfigError(`permission ${key} must name a role or list at least one role`)
+  if (Array.isArray(grant))
+    throw createInvalidConfigError(
+      `permission ${key} is a bare list; write { only: [...] } for exactly those roles, or a role name for it and every higher rank`
+    )
+  const only: unknown = isPlainObject(grant) ? grant.only : undefined
+  if (
+    !isPlainObject(grant) ||
+    Object.keys(grant).length !== 1 ||
+    !Array.isArray(only) ||
+    only.length === 0
+  )
+    throw createInvalidConfigError(
+      `permission ${key} must be a role name or { only: [...] } with at least one role`
+    )
   const holders = new Set<string>()
-  for (const role of grant) {
+  for (const role of only) {
     if (typeof role !== 'string' || !ranks.has(role)) throw notARole(role)
     if (holders.has(role)) throw createInvalidConfigError(`permission ${key} lists "${role}" twice`)
     holders.add(role)
@@ -304,7 +316,7 @@ export class AccessControl<
           Object.fromEntries(
             Object.entries(operations).map(([operation, grant]) => [
               operation,
-              Array.isArray(grant) ? [...grant] : grant,
+              typeof grant === 'string' ? grant : { only: [...grant.only] },
             ])
           ),
         ])

@@ -31,9 +31,10 @@ raise `E_ACCESS_CONTROL_INVALID_CONFIG` at read time.
 | `resource name ...` or `action name ...`                        | Use names matching `^[a-z][a-zA-Z0-9]*$`.                                          |
 | `permission resource:action names ..., not a role`              | Name roles from `roles` in the key's value.                                        |
 | `roles.<role> has rank ...`                                     | Give each role in a `roles` map a non-negative integer tier.                       |
-| `... which shares its rank with ...`                            | List the roles that hold the key instead of naming one role on a shared tier.      |
-| `permission ... must name a role or list at least one role`     | Give the key a role name or a non-empty list of roles.                             |
-| `permission ... lists ... twice`                                | Name each role once in the key's list.                                             |
+| `... which shares its rank with ...`                            | Write `{ only: [...] }` with the roles that hold the key.                          |
+| `permission ... is a bare list`                                 | Wrap the list as `{ only: [...] }`, or name the lowest role that holds the key.    |
+| `permission ... must be a role name or { only: [...] }`         | Give the key a role name or `{ only: [...] }` with at least one role.              |
+| `permission ... lists ... twice`                                | Name each role once in the key's `only` list.                                      |
 | `reserved key ... is missing`                                   | Declare `members:list`, `members:manage` and `invitations:manage`.                 |
 | `ownerRole needs at least two roles` or `must be the last role` | Put the owner role last and alone on the highest rank, after another role.         |
 | `ownerRole ... must hold the reserved key ...`                  | Add the owner role to that key's list.                                             |

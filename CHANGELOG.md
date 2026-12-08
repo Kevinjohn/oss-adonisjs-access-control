@@ -5,8 +5,9 @@
 - `roles` may be a map from role name to tier, such as
   `{ viewer: 0, billing: 1, editor: 1, admin: 2, owner: 3 }`. Roles on one tier are peers: they
   share a rank for managing and assigning members. Tuple configurations behave as before.
-- A permission value may be a non-empty list of roles, such as `manage: ['billing', 'owner']`,
-  which grants the key to exactly those roles, whatever their rank. A role name still grants its
+- A permission value may be `{ only: [...] }`, such as `manage: { only: ['billing', 'owner'] }`,
+  which grants the key to exactly those roles, whatever their rank. A bare array is refused, so
+  it cannot be mistaken for a role name. A role name still grants its
   rank and every higher one; on a tier shared by peers, boot refuses it as ambiguous.
 - `ownerDemotedTo` sets the role a previous owner takes in `transferOwnership`. It defaults to the
   role on the highest rank below the owner, and is required when several roles share that rank.

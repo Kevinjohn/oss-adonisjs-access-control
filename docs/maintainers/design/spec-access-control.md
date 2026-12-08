@@ -307,16 +307,16 @@ export default defineAccessControl({
 ```
 
 `roles` may instead be a map from role name to a non-negative integer tier, where roles on one
-tier are peers, and a permission value may be a non-empty list of the exact roles that hold the
-key (#265):
+tier are peers, and a permission value may be `{ only: [...] }`, the exact roles that hold the
+key (#265). A bare array is refused, so it cannot be mistaken for a role name:
 
 ```ts
 roles: { viewer: 0, auditor: 1, billing: 1, editor: 1, admin: 2, owner: 3 },
 ownerRole: 'owner',
 ownerDemotedTo: 'admin', // optional here: admin is alone on the tier below the owner
 permissions: {
-  project: { read: 'viewer', write: ['editor', 'admin', 'owner'] },
-  billing: { manage: ['billing', 'owner'] },
+  project: { read: 'viewer', write: { only: ['editor', 'admin', 'owner'] } },
+  billing: { manage: { only: ['billing', 'owner'] } },
   members: { list: 'admin', manage: 'admin' },
   invitations: { manage: 'admin' },
 },
@@ -395,8 +395,8 @@ export type PermissionKeyOf<P> = {
 - **Ranks and grants (#265) [decided].** A tuple's rank is the index; a map's rank is the tier.
   The instance exposes `roles` (lowest rank first; declaration order within a tier), `roleRanks`
   and the resolved `ownerDemotedTo`. `config` keeps `roles` and `ownerDemotedTo` as given, so a
-  spread of `config` rebuilds the same configuration. A role-name grant holds for that role and every higher rank; a
-  list holds for exactly the roles listed, with nothing inherited.
+  spread of `config` rebuilds the same configuration. A role-name grant holds for that role and every higher rank; an
+  `only` grant holds for exactly the roles listed, with nothing inherited.
 
 ### 2.3 Boot validation
 
@@ -445,7 +445,7 @@ The aliases `canManage` and `canAssign` return the same records and are deprecat
 `decideManagement` and `decideAssignment`: a refusal record is truthy.
 
 Definitions (`O` = owner role, `G(k)` = the set of roles granted key `k`: for a role name `r`, every
-role with `rank >= rank(r)`; for a list, exactly its roles):
+role with `rank >= rank(r)`; for `{ only: L }`, exactly the roles in `L`):
 
 - `can(role, key)`: `key known && role ∈ G(key)`.
 - `assignableRoles(actorRole)`: if `!can(actorRole, 'members:manage')` then `[]`; else every role with

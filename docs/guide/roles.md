@@ -38,9 +38,9 @@ export default defineConfig({
   users: { table: 'users', keyType: 'integer' },
   scope: { table: 'teams', keyType: 'integer' },
   permissions: {
-    project: { read: 'viewer', write: ['editor', 'admin', 'owner'] },
-    billing: { manage: ['billing', 'owner'] },
-    audit: { read: ['auditor', 'admin', 'owner'] },
+    project: { read: 'viewer', write: { only: ['editor', 'admin', 'owner'] } },
+    billing: { manage: { only: ['billing', 'owner'] } },
+    audit: { read: { only: ['auditor', 'admin', 'owner'] } },
     members: { list: 'admin', manage: 'admin' },
     invitations: { manage: 'admin' },
   },
@@ -82,10 +82,13 @@ the key:
 - A role name, such as `read: 'viewer'`, grants the key to that role and every role of higher
   rank. With a tiered map the role must be alone on its tier; on a shared tier, which peers hold
   the key is ambiguous, and boot refuses the configuration.
-- A non-empty list, such as `manage: ['billing', 'owner']`, grants the key to exactly those roles.
-  Nothing is inherited: include the owner role and any higher role that should hold the key. The
-  reserved keys below accept a list as well; with `ownerRole` set, each list must include the
-  owner, so a scope always has a member who can manage it.
+- `{ only: [...] }`, such as `manage: { only: ['billing', 'owner'] }`, grants the key to exactly
+  those roles. Nothing is inherited: include the owner role and any higher role that should hold
+  the key. The reserved keys below accept `only` as well; with `ownerRole` set, each must include
+  the owner, so a scope always has a member who can manage it.
+
+A bare array, such as `manage: ['billing', 'owner']`, is refused at boot and in TypeScript, so
+`'editor'` and `['editor']` can never be mixed up.
 
 Three keys are required because the package uses them:
 

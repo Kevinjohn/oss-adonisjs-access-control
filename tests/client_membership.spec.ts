@@ -65,9 +65,9 @@ test.group('client membership summary: tiered roles (#265)', () => {
     users: { table: 'users', keyType: 'integer' },
     scope: { table: 'teams', keyType: 'integer' },
     permissions: {
-      project: { read: 'viewer', write: ['editor', 'admin', 'owner'] },
-      billing: { manage: ['billing', 'owner'] },
-      members: { list: 'admin', manage: ['billing', 'admin', 'owner'] },
+      project: { read: 'viewer', write: { only: ['editor', 'admin', 'owner'] } },
+      billing: { manage: { only: ['billing', 'owner'] } },
+      members: { list: 'admin', manage: { only: ['billing', 'admin', 'owner'] } },
       invitations: { manage: 'admin' },
     },
   })

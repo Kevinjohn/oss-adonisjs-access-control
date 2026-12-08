@@ -156,9 +156,9 @@ test('infers roles and keys from a tiered map with explicit grants (#265)', ({ e
     users: { table: 'users', keyType: 'integer' },
     scope: { table: 'teams', keyType: 'integer' },
     permissions: {
-      project: { read: 'viewer', write: ['editor', 'admin', 'owner'] },
-      billing: { manage: ['billing', 'owner'] },
-      members: { list: 'admin', manage: ['admin', 'owner'] },
+      project: { read: 'viewer', write: { only: ['editor', 'admin', 'owner'] } },
+      billing: { manage: { only: ['billing', 'owner'] } },
+      members: { list: 'admin', manage: { only: ['admin', 'owner'] } },
       invitations: { manage: 'admin' },
     },
     async onMembershipChanged(change) {
@@ -198,8 +198,8 @@ test('infers roles and keys from a tiered map with explicit grants (#265)', ({ e
     users: { table: 'users', keyType: 'integer' },
     scope: { table: 'teams', keyType: 'integer' },
     permissions: {
-      members: { list: ['viewer', 'admin'], manage: 'admin' },
-      invitations: { manage: ['admin'] },
+      members: { list: { only: ['viewer', 'admin'] }, manage: 'admin' },
+      invitations: { manage: { only: ['admin'] } },
     },
   })
   expectTypeOf(tuple.roles).toEqualTypeOf<Readonly<readonly ['viewer', 'admin']>>()
@@ -212,7 +212,10 @@ test('infers roles and keys from a tiered map with explicit grants (#265)', ({ e
     users: { table: 'users', keyType: 'integer' as const },
     scope: { table: 'teams', keyType: 'integer' as const },
     permissions: {
-      members: { list: ['viewer', 'owner'] as ['viewer', 'owner'], manage: 'owner' as const },
+      members: {
+        list: { only: ['viewer', 'owner'] as ['viewer', 'owner'] },
+        manage: 'owner' as const,
+      },
       invitations: { manage: 'owner' as const },
     },
   }
@@ -227,9 +230,9 @@ test('infers roles and keys from a tiered map with explicit grants (#265)', ({ e
   expectTypeOf<RoleOf<ReturnType<typeof wrap<{ a: 0; b: 1 }, any>>>>().toEqualTypeOf<'a' | 'b'>()
 
   expectTypeOf(() => {
-    grantInput.permissions.members.list.pop()
+    grantInput.permissions.members.list.only.pop()
     // @ts-expect-error a resolved grant list is frozen even when the input list is mutable
-    fromMutableGrant.permissions.members.list.pop()
+    fromMutableGrant.permissions.members.list.only.pop()
     // @ts-expect-error resolved tiered roles are frozen
     tiered.roles[0] = 'viewer'
     // @ts-expect-error resolved rank map is frozen
@@ -254,7 +257,7 @@ test('infers roles and keys from a tiered map with explicit grants (#265)', ({ e
       scope: { table: 'teams', keyType: 'integer' },
       permissions: {
         // @ts-expect-error an explicit grant lists declared roles only
-        members: { list: ['viewer', 'ceo'], manage: 'owner' },
+        members: { list: { only: ['viewer', 'ceo'] }, manage: 'owner' },
         invitations: { manage: 'owner' },
       },
     })
@@ -265,7 +268,18 @@ test('infers roles and keys from a tiered map with explicit grants (#265)', ({ e
       scope: { table: 'teams', keyType: 'integer' },
       permissions: {
         // @ts-expect-error an explicit grant is never empty
-        members: { list: [], manage: 'owner' },
+        members: { list: { only: [] }, manage: 'owner' },
+        invitations: { manage: 'owner' },
+      },
+    })
+
+    defineAccessControl({
+      roles: { viewer: 0, owner: 1 },
+      users: { table: 'users', keyType: 'integer' },
+      scope: { table: 'teams', keyType: 'integer' },
+      permissions: {
+        // @ts-expect-error a bare list is not a grant; write { only: [...] }
+        members: { list: ['viewer', 'owner'], manage: 'owner' },
         invitations: { manage: 'owner' },
       },
     })
@@ -298,8 +312,8 @@ test('a typed instance fits the bare AccessControl type', ({ expectTypeOf }) => 
     ...shared,
     roles: { viewer: 0, billing: 1, admin: 1 },
     permissions: {
-      members: { list: ['billing', 'admin'], manage: ['admin'] },
-      invitations: { manage: ['admin'] },
+      members: { list: { only: ['billing', 'admin'] }, manage: { only: ['admin'] } },
+      invitations: { manage: { only: ['admin'] } },
     },
   })
   expectTypeOf(tuple).toExtend<AccessControl>()

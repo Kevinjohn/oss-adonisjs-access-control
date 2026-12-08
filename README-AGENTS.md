@@ -31,7 +31,7 @@ Account Kit config changes to apply by hand. Flags: `--scope-id-type`, `--users-
 ## Capabilities
 
 - Ranked roles, with peers on a shared tier and an optional owner role; `resource:action`
-  permission keys held by a role and those above it, or by an exact list of roles.
+  permission keys held by a role and those above it, or by exactly the roles in `{ only: [...] }`.
 - Memberships per scope with `active` or `suspended` status, actor-authorised management, owner
   transfer, and trusted operations for first members and accepted invitations.
 - Scope middleware, generated Bouncer abilities, Account Kit callbacks and a client membership summary.

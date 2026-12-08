@@ -144,9 +144,12 @@ test('manager self-management leaves an unchanged role and status alone', async 
 
 test.group('scope ownership: ownerDemotedTo (#265)', () => {
   const peerGrants = {
-    project: { read: 'viewer', write: ['editor', 'admin', 'owner'] },
-    members: { list: ['admin', 'auditor', 'owner'], manage: ['admin', 'owner'] },
-    invitations: { manage: ['admin', 'owner'] },
+    project: { read: 'viewer', write: { only: ['editor', 'admin', 'owner'] } },
+    members: {
+      list: { only: ['admin', 'auditor', 'owner'] },
+      manage: { only: ['admin', 'owner'] },
+    },
+    invitations: { manage: { only: ['admin', 'owner'] } },
   } as const
 
   for (const [label, options, demotedTo] of [
@@ -208,7 +211,7 @@ test('a historical role under a tiered map is managed by the owner only (#265)',
   const f = await membershipFixture({
     roles: { viewer: 0, editor: 1, billing: 1, admin: 2, owner: 3 },
     permissions: {
-      members: { list: 'admin', manage: ['billing', 'admin', 'owner'] },
+      members: { list: 'admin', manage: { only: ['billing', 'admin', 'owner'] } },
       invitations: { manage: 'admin' },
     },
   })

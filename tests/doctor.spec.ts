@@ -729,7 +729,7 @@ test.group('access-control:doctor (spec 17.2)', (group) => {
       roles: { viewer: 0, billing: 1, editor: 1, admin: 2, owner: 3 },
       ownerDemotedTo: 'admin',
       permissions: {
-        project: { read: 'viewer', write: ['editor', 'admin', 'owner'] },
+        project: { read: 'viewer', write: { only: ['editor', 'admin', 'owner'] } },
         members: { list: 'admin', manage: 'admin' },
         invitations: { manage: 'admin' },
       },

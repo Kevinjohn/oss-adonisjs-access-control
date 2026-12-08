@@ -147,10 +147,11 @@ export type RoleListOf<R extends RoleInput> = R extends readonly string[]
   : readonly [RoleNameOf<R>, ...RoleNameOf<R>[]]
 
 /**
- * Who holds a permission: a role name grants it to that role and every role ranked above it; a
- * non-empty list grants it to exactly the roles listed.
+ * Who holds a permission: a role name grants it to that role and every role ranked above it;
+ * `{ only: [...] }` grants it to exactly the roles listed.
  */
-export type PermissionGrant<Role extends string> = Role | readonly [Role, ...Role[]]
+export type PermissionGrant<Role extends string> =
+  Role | { readonly only: readonly [Role, ...Role[]] }
 
 /**
  * The permission matrix: resource, then action, then who holds it. The reserved keys
@@ -191,8 +192,8 @@ export interface AccessControlConfig<
   /** Memberships table name. Default 'memberships'. Set it when the app already has that table. */
   membershipsTable?: string
   /**
-   * resource -> action -> grant. A role name grants that role and every higher rank; a list grants
-   * exactly those roles. Must include the reserved keys.
+   * resource -> action -> grant. A role name grants that role and every higher rank;
+   * `{ only: [...] }` grants exactly those roles. Must include the reserved keys.
    */
   permissions: P & PermissionMap<RoleNameOf<R>>
   /**
@@ -220,7 +221,11 @@ export type ResolvedAccessControlConfig<
     readonly scope: Readonly<AccessControlConfig<R, P>['scope']>
     readonly permissions: {
       readonly [Resource in keyof P]: {
-        readonly [Operation in keyof P[Resource]]: Readonly<P[Resource][Operation]>
+        readonly [Operation in keyof P[Resource]]: P[Resource][Operation] extends {
+          only: infer Only
+        }
+          ? { readonly only: Readonly<Only> }
+          : P[Resource][Operation]
       }
     }
     readonly membershipsTable: string

@@ -45,7 +45,7 @@ Use these terms consistently in the package, docs and issues.
 | Scope / team            | The thing a user is a member of: a company, workspace, organisation or team. The app owns this table and names it. The package only stores its id as `scope_id`. |
 | Membership              | The link `user_id + scope_id + role + status`. Owned by this package.                                                                                            |
 | Role                    | A named, ranked level a member holds in one scope, e.g. `viewer < editor < admin < owner`. Declared in code.                                                     |
-| Permission key          | A `resource:action` string such as `project:write` (colon, so Edge `@can` works). Declared in code with the lowest role allowed, or a list of roles (#265).      |
+| Permission key          | A `resource:action` string such as `project:write` (colon, so Edge `@can` works). Declared in code with the lowest role allowed, or `{ only: [...] }` (#265).    |
 | Owner role              | Optional. A role the config marks as the owner role, which turns on the one-owner rules.                                                                         |
 | Current scope           | The scope the current request is acting in, resolved by middleware.                                                                                              |
 | Invitation role / scope | Account Kit fields on an invitation. The kit stores them without interpreting them; this package interprets them. `scope` is proposed in Account Kit #768.       |

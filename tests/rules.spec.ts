@@ -433,7 +433,7 @@ test.group('rules: canAdministerIdentity (spec 3.4)', () => {
   })
 })
 
-/** Issue #265: peers share a tier; explicit lists grant exactly the roles named. */
+/** Issue #265: peers share a tier; `only` grants exactly the roles named. */
 const tiered = defineAccessControl({
   roles: { viewer: 0, auditor: 1, billing: 1, editor: 1, admin: 2, owner: 3 },
   ownerRole: 'owner',
@@ -441,10 +441,10 @@ const tiered = defineAccessControl({
   users: { table: 'users', keyType: 'integer' },
   scope: { table: 'teams', keyType: 'integer' },
   permissions: {
-    project: { read: 'viewer', write: ['editor', 'admin', 'owner'] },
-    billing: { manage: ['billing', 'owner'] },
-    audit: { read: ['auditor', 'admin', 'owner'] },
-    members: { list: 'admin', manage: ['editor', 'admin', 'owner'] },
+    project: { read: 'viewer', write: { only: ['editor', 'admin', 'owner'] } },
+    billing: { manage: { only: ['billing', 'owner'] } },
+    audit: { read: { only: ['auditor', 'admin', 'owner'] } },
+    members: { list: 'admin', manage: { only: ['editor', 'admin', 'owner'] } },
     invitations: { manage: 'admin' },
   },
 })
@@ -460,7 +460,7 @@ test.group('rules: tiered roles and explicit grants (#265)', () => {
     assert.equal(tiered.rank('toString'), -1)
   })
 
-  test('an explicit list grants exactly its roles; a name grants its rank and above', ({
+  test('an only grant holds for exactly its roles; a name grants its rank and above', ({
     assert,
   }) => {
     const table: Record<string, Record<string, boolean>> = {

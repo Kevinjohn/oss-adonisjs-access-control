@@ -231,8 +231,8 @@ const tiered = {
   roles: { viewer: 0, auditor: 1, billing: 1, editor: 1, admin: 2, owner: 3 },
   ownerDemotedTo: 'admin',
   permissions: {
-    project: { read: 'viewer', write: ['editor', 'admin', 'owner'] },
-    billing: { manage: ['billing', 'owner'] },
+    project: { read: 'viewer', write: { only: ['editor', 'admin', 'owner'] } },
+    billing: { manage: { only: ['billing', 'owner'] } },
     members: { list: 'admin', manage: 'admin' },
     invitations: { manage: 'admin' },
   },
@@ -240,8 +240,8 @@ const tiered = {
 
 /** Grants valid for any roles that include `owner`, so the owner checks are the ones that fail. */
 const ownerGrants = {
-  members: { list: ['owner'], manage: ['owner'] },
-  invitations: { manage: ['owner'] },
+  members: { list: { only: ['owner'] }, manage: { only: ['owner'] } },
+  invitations: { manage: { only: ['owner'] } },
 } as const
 
 test.group('defineAccessControl: tiered roles and explicit grants (#265)', () => {
@@ -259,7 +259,10 @@ test.group('defineAccessControl: tiered roles and explicit grants (#265)', () =>
     const ac = defineAccessControl({
       ...tiered,
       roles,
-      permissions: { ...tiered.permissions, project: { read: 'viewer', write: ['editor'] } },
+      permissions: {
+        ...tiered.permissions,
+        project: { read: 'viewer', write: { only: ['editor'] } },
+      },
     })
     assert.deepEqual([...ac.roles], ['viewer', 'billing', 'editor', 'admin', 'owner'])
     assert.isTrue(Object.isFrozen(ac.roles))
@@ -327,10 +330,10 @@ test.group('defineAccessControl: tiered roles and explicit grants (#265)', () =>
     cyclic.self = cyclic
     const grant = (write: unknown) =>
       invalid({ ...tiered, permissions: { ...tiered.permissions, project: { write } } })
-    assertInvalidConfig(assert, grant(['admin', 1n]), /project:write names 1, not a role/)
+    assertInvalidConfig(assert, grant({ only: ['admin', 1n] }), /project:write names 1, not a role/)
     assertInvalidConfig(
       assert,
-      grant(['admin', cyclic]),
+      grant({ only: ['admin', cyclic] }),
       /project:write names \[object Object\], not a role/
     )
     assertInvalidConfig(assert, invalid({ roles: [1n, 'owner'] }), /role name 1 must match/)
@@ -377,22 +380,43 @@ test.group('defineAccessControl: tiered roles and explicit grants (#265)', () =>
     assertInvalidConfig(assert, invalid({ roles: ['viewer', , 'owner'] }), /role name undefined/)
   })
 
-  test('rejects an explicit grant that is empty, unknown, repeated or not a list', ({ assert }) => {
+  test('rejects a bare list and an only grant that is empty, malformed, unknown or repeated', ({
+    assert,
+  }) => {
     const grant = (write: unknown) =>
       invalid({ ...tiered, permissions: { ...tiered.permissions, project: { write } } })
-    assertInvalidConfig(assert, grant([]), /project:write must name a role or list at least one/)
-    assertInvalidConfig(assert, grant({ 0: 'admin' }), /project:write must name a role or list/)
-    assertInvalidConfig(assert, grant(3), /project:write must name a role or list/)
-    assertInvalidConfig(assert, grant(['admin', 'ceo']), /project:write names "ceo", not a role/)
-    assertInvalidConfig(assert, grant(['admin', 7]), /project:write names 7, not a role/)
-    assertInvalidConfig(assert, grant(['admin', 'owner', 'admin']), /lists "admin" twice/)
+    for (const list of [['admin', 'owner'], []])
+      assertInvalidConfig(
+        assert,
+        grant(list),
+        /project:write is a bare list; write \{ only: \[\.\.\.\] \} for exactly those roles, or a role name/
+      )
+    for (const malformed of [
+      { only: [] },
+      { only: 'admin' },
+      { only: ['admin'], also: ['owner'] },
+      { 0: 'admin' },
+      3,
+    ])
+      assertInvalidConfig(
+        assert,
+        grant(malformed),
+        /project:write must be a role name or \{ only: \[\.\.\.\] \} with at least one role/
+      )
+    assertInvalidConfig(
+      assert,
+      grant({ only: ['admin', 'ceo'] }),
+      /project:write names "ceo", not a role/
+    )
+    assertInvalidConfig(assert, grant({ only: ['admin', 7] }), /project:write names 7, not a role/)
+    assertInvalidConfig(assert, grant({ only: ['admin', 'owner', 'admin'] }), /lists "admin" twice/)
   })
 
   test('rejects a role name grant on a tier shared by peers', ({ assert }) => {
     assertInvalidConfig(
       assert,
       invalid({ ...tiered, permissions: { ...tiered.permissions, project: { write: 'editor' } } }),
-      /project:write names "editor", which shares its rank with "auditor", "billing"; list the roles/
+      /project:write names "editor", which shares its rank with "auditor", "billing"; write \{ only: \[\.\.\.\] \} with the roles/
     )
     assertInvalidConfig(
       assert,
@@ -463,8 +487,8 @@ test.group('defineAccessControl: tiered roles and explicit grants (#265)', () =>
       ownerDemotedTo: 'auditor',
       permissions: {
         project: { read: 'viewer' },
-        members: { list: ['admin', 'owner'], manage: ['admin', 'owner'] },
-        invitations: { manage: ['admin', 'owner'] },
+        members: { list: { only: ['admin', 'owner'] }, manage: { only: ['admin', 'owner'] } },
+        invitations: { manage: { only: ['admin', 'owner'] } },
       },
     })
     assert.equal(chosen.ownerDemotedTo, 'auditor')
@@ -496,19 +520,19 @@ test.group('defineAccessControl: tiered roles and explicit grants (#265)', () =>
     assert,
   }) => {
     const roles: Record<string, number> = { viewer: 0, editor: 1, admin: 2, owner: 3 }
-    const write: string[] = ['editor', 'owner']
+    const write = { only: ['editor', 'owner'] }
     const config = {
       ...base,
       roles,
       permissions: { ...base.permissions, project: { read: 'viewer', write } },
     }
     const ac = defineAccessControl(config as any)
-    write.push('viewer')
+    write.only.push('viewer')
     roles.viewer = 2
-    assert.isFalse(Object.isFrozen(write))
+    assert.isFalse(Object.isFrozen(write.only))
     assert.isFalse(Object.isFrozen(roles))
-    assert.isTrue(Object.isFrozen((ac.config.permissions as any).project.write))
-    assert.deepEqual((ac.config.permissions as any).project.write, ['editor', 'owner'])
+    assert.isTrue(Object.isFrozen((ac.config.permissions as any).project.write.only))
+    assert.deepEqual((ac.config.permissions as any).project.write, { only: ['editor', 'owner'] })
     assert.isFalse(ac.can('viewer', 'project:write'))
     assert.equal(ac.rank('viewer'), 0)
     assert.equal((ac.config.roles as Record<string, number>).viewer, 0)
@@ -522,7 +546,7 @@ test.group('defineAccessControl: tiered roles and explicit grants (#265)', () =>
       ['invitations', 'manage'],
     ] as const) {
       const permissions = structuredClone(ownerGrants) as Record<string, Record<string, unknown>>
-      permissions[resource][action] = ['viewer']
+      permissions[resource][action] = { only: ['viewer'] }
       assertInvalidConfig(
         assert,
         invalid({ ...tiered, roles: { viewer: 0, admin: 1, owner: 2 }, permissions }),
@@ -531,7 +555,7 @@ test.group('defineAccessControl: tiered roles and explicit grants (#265)', () =>
     }
     defineAccessControl({
       ...base,
-      permissions: { ...base.permissions, project: { read: ['viewer'] } },
+      permissions: { ...base.permissions, project: { read: { only: ['viewer'] } } },
     })
   })
 })

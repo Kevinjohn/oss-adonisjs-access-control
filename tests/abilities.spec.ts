@@ -174,9 +174,9 @@ test.group('abilities: tiered roles and explicit grants (#265)', () => {
     users: { table: 'users', keyType: 'integer' },
     scope: { table: 'teams', keyType: 'integer' },
     permissions: {
-      project: { read: 'viewer', write: ['editor', 'admin', 'owner'] },
-      billing: { manage: ['billing', 'owner'] },
-      audit: { read: ['auditor', 'admin', 'owner'] },
+      project: { read: 'viewer', write: { only: ['editor', 'admin', 'owner'] } },
+      billing: { manage: { only: ['billing', 'owner'] } },
+      audit: { read: { only: ['auditor', 'admin', 'owner'] } },
       members: { list: 'admin', manage: 'admin' },
       invitations: { manage: 'admin' },
     },
