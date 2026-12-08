@@ -85,12 +85,16 @@ test.group('defineAccessControl: boot validation (spec 2.3)', () => {
     assertInvalidConfig(
       assert,
       invalid({ roles: ['viewer', 'editor', 'viewer', 'owner'] }),
-      /duplicate.*viewer/
+      /roles: duplicate role "viewer"/
     )
   })
 
   test('2.3.1 rejects a role name that fails the pattern or is too long', ({ assert }) => {
-    assertInvalidConfig(assert, invalid({ roles: ['Viewer', 'owner'] }), /role name "Viewer"/)
+    assertInvalidConfig(
+      assert,
+      invalid({ roles: ['Viewer', 'owner'] }),
+      /roles: role name "Viewer"/
+    )
     assertInvalidConfig(assert, invalid({ roles: ['view er', 'owner'] }), /role name "view er"/)
     assertInvalidConfig(assert, invalid({ roles: ['1st', 'owner'] }), /role name "1st"/)
     assertInvalidConfig(
@@ -219,5 +223,341 @@ test.group('defineAccessControl: boot validation (spec 2.3)', () => {
     })
     assert.isUndefined(ac.ownerRole)
     assert.equal(ac.config.membershipsTable, 'workspace_members')
+  })
+})
+
+const tiered = {
+  ...base,
+  roles: { viewer: 0, auditor: 1, billing: 1, editor: 1, admin: 2, owner: 3 },
+  ownerDemotedTo: 'admin',
+  permissions: {
+    project: { read: 'viewer', write: { only: ['editor', 'admin', 'owner'] } },
+    billing: { manage: { only: ['billing', 'owner'] } },
+    members: { list: 'admin', manage: 'admin' },
+    invitations: { manage: 'admin' },
+  },
+} as const
+
+/** Grants valid for any roles that include `owner`, so the owner checks are the ones that fail. */
+const ownerGrants = {
+  members: { list: { only: ['owner'] }, manage: { only: ['owner'] } },
+  invitations: { manage: { only: ['owner'] } },
+} as const
+
+test.group('defineAccessControl: tiered roles and explicit grants (#265)', () => {
+  test('a tuple keeps index ranks and demotes the owner to the role below it', ({ assert }) => {
+    const ac = defineAccessControl(base)
+    assert.deepEqual({ ...ac.roleRanks }, { viewer: 0, editor: 1, admin: 2, owner: 3 })
+    assert.isTrue(Object.isFrozen(ac.roleRanks))
+    assert.equal(ac.ownerDemotedTo, 'admin')
+    assert.isUndefined(ac.config.ownerDemotedTo)
+    assert.isUndefined(defineAccessControl({ ...base, ownerRole: undefined }).ownerDemotedTo)
+  })
+
+  test('a map lists roles by tier, in declaration order within a tier', ({ assert }) => {
+    const roles = { owner: 30, billing: 10, viewer: 0, editor: 10, admin: 20 }
+    const ac = defineAccessControl({
+      ...tiered,
+      roles,
+      permissions: {
+        ...tiered.permissions,
+        project: { read: 'viewer', write: { only: ['editor'] } },
+      },
+    })
+    assert.deepEqual([...ac.roles], ['viewer', 'billing', 'editor', 'admin', 'owner'])
+    assert.isTrue(Object.isFrozen(ac.roles))
+    assert.deepEqual(
+      { ...ac.roleRanks },
+      { viewer: 0, billing: 10, editor: 10, admin: 20, owner: 30 }
+    )
+    assert.deepEqual(ac.config.roles, roles)
+    assert.isTrue(Object.isFrozen(ac.config.roles))
+    assert.equal(ac.ownerDemotedTo, 'admin')
+    assert.equal(ac.rank('editor'), 10)
+  })
+
+  test('the rank map has no inherited keys, so an unknown stored role has no rank', ({
+    assert,
+  }) => {
+    const ac = defineAccessControl(tiered)
+    for (const role of ['constructor', 'toString', '__proto__', 'hasOwnProperty'])
+      assert.isUndefined((ac.roleRanks as Record<string, unknown>)[role], role)
+  })
+
+  test('rebuilding from a spread of the config keeps the tiers', ({ assert }) => {
+    const original = defineAccessControl(tiered)
+    for (const rebuilt of [
+      defineAccessControl({ ...original.config, membershipsTable: 'team_members' }),
+      defineAccessControl({ ...original.config, roles: original.roleRanks }),
+    ]) {
+      assert.deepEqual({ ...rebuilt.roleRanks }, { ...original.roleRanks })
+      assert.deepEqual([...rebuilt.roles], [...original.roles])
+      assert.equal(rebuilt.ownerDemotedTo, 'admin')
+    }
+    const roles = ['viewer', 'auditor', 'editor', 'billing', 'admin', 'owner'] as const
+    const relisted = defineAccessControl({ ...original.config, roles })
+    assert.deepEqual([...relisted.roles], [...roles])
+    assert.equal(relisted.rank('billing'), 3)
+  })
+
+  test('rejects roles that are neither a tuple nor a plain map of ranks', ({ assert }) => {
+    for (const roles of [
+      'viewer',
+      3,
+      null,
+      undefined,
+      {},
+      new Map([['viewer', 0]]),
+      Object.assign(new Date(), { viewer: 0, owner: 1 }),
+    ])
+      assertInvalidConfig(assert, invalid({ roles }), /roles must list at least one role/)
+    const bare: Record<string, number> = Object.assign(Object.create(null), {
+      viewer: 0,
+      editor: 1,
+      admin: 2,
+      owner: 3,
+    })
+    assert.deepEqual(
+      [...defineAccessControl({ ...base, roles: bare }).roles],
+      ['viewer', 'editor', 'admin', 'owner']
+    )
+  })
+
+  test('names a BigInt or cyclic value in the boot error instead of failing to print it', ({
+    assert,
+  }) => {
+    const cyclic: Record<string, unknown> = {}
+    cyclic.self = cyclic
+    const grant = (write: unknown) =>
+      invalid({ ...tiered, permissions: { ...tiered.permissions, project: { write } } })
+    assertInvalidConfig(assert, grant({ only: ['admin', 1n] }), /project:write names 1, not a role/)
+    assertInvalidConfig(
+      assert,
+      grant({ only: ['admin', cyclic] }),
+      /project:write names \[object Object\], not a role/
+    )
+    assertInvalidConfig(assert, invalid({ roles: [1n, 'owner'] }), /role name 1 must match/)
+    assertInvalidConfig(
+      assert,
+      invalid({ ...tiered, ownerDemotedTo: 2n }),
+      /ownerDemotedTo 2 must be a role other than ownerRole/
+    )
+  })
+
+  test('rejects a map role name that fails the pattern', ({ assert }) => {
+    assertInvalidConfig(
+      assert,
+      invalid({ roles: { Viewer: 0, owner: 1 } }),
+      /role name "Viewer" must match/
+    )
+    assertInvalidConfig(
+      assert,
+      invalid({ roles: { ['a'.repeat(33)]: 0, owner: 1 } }),
+      /role name "a{33}".*32 characters/
+    )
+  })
+
+  test('rejects a rank that is not a non-negative safe integer', ({ assert }) => {
+    for (const [rank, shown] of [
+      [-1, '-1'],
+      [1.5, '1\\.5'],
+      ['1', '"1"'],
+      [Number.NaN, 'NaN'],
+      [Number.POSITIVE_INFINITY, 'Infinity'],
+      [2 ** 53, '9007199254740992'],
+      [null, 'null'],
+      [1n, '1'],
+    ] as const)
+      assertInvalidConfig(
+        assert,
+        invalid({ roles: { viewer: rank, owner: 1 } }),
+        new RegExp(`roles\\.viewer has rank ${shown}; a rank must be a non-negative integer`)
+      )
+  })
+
+  test('rejects a sparse role tuple', ({ assert }) => {
+    // eslint-disable-next-line no-sparse-arrays
+    assertInvalidConfig(assert, invalid({ roles: ['viewer', , 'owner'] }), /role name undefined/)
+  })
+
+  test('rejects a bare list and an only grant that is empty, malformed, unknown or repeated', ({
+    assert,
+  }) => {
+    const grant = (write: unknown) =>
+      invalid({ ...tiered, permissions: { ...tiered.permissions, project: { write } } })
+    for (const list of [['admin', 'owner'], []])
+      assertInvalidConfig(
+        assert,
+        grant(list),
+        /project:write is a bare list; write \{ only: \[\.\.\.\] \} for exactly those roles, or a role name/
+      )
+    for (const malformed of [
+      { only: [] },
+      { only: 'admin' },
+      { only: ['admin'], also: ['owner'] },
+      { 0: 'admin' },
+      3,
+    ])
+      assertInvalidConfig(
+        assert,
+        grant(malformed),
+        /project:write must be a role name or \{ only: \[\.\.\.\] \} with at least one role/
+      )
+    assertInvalidConfig(
+      assert,
+      grant({ only: ['admin', 'ceo'] }),
+      /project:write names "ceo", not a role/
+    )
+    assertInvalidConfig(assert, grant({ only: ['admin', 7] }), /project:write names 7, not a role/)
+    assertInvalidConfig(assert, grant({ only: ['admin', 'owner', 'admin'] }), /lists "admin" twice/)
+  })
+
+  test('rejects a role name grant on a tier shared by peers', ({ assert }) => {
+    assertInvalidConfig(
+      assert,
+      invalid({ ...tiered, permissions: { ...tiered.permissions, project: { write: 'editor' } } }),
+      /project:write names "editor", which shares its rank with "auditor", "billing"; write \{ only: \[\.\.\.\] \} with the roles/
+    )
+    assertInvalidConfig(
+      assert,
+      invalid({
+        ...tiered,
+        permissions: { ...tiered.permissions, members: { list: 'billing', manage: 'admin' } },
+      }),
+      /members:list names "billing", which shares its rank with "auditor", "editor"/
+    )
+  })
+
+  test('rejects an owner role that shares the highest tier or is not on it', ({ assert }) => {
+    assertInvalidConfig(
+      assert,
+      invalid({
+        ...tiered,
+        roles: { viewer: 0, admin: 2, owner: 3, founder: 3 },
+        permissions: ownerGrants,
+      }),
+      /ownerRole "owner" must be the last role and the only role on the highest rank/
+    )
+    assertInvalidConfig(
+      assert,
+      invalid({
+        ...tiered,
+        roles: { viewer: 0, admin: 2, founder: 3, owner: 3 },
+        permissions: ownerGrants,
+      }),
+      /ownerRole "owner" must be the last role and the only role on the highest rank/
+    )
+    assertInvalidConfig(
+      assert,
+      invalid({ ...tiered, roles: { viewer: 0, owner: 2, admin: 3 }, permissions: ownerGrants }),
+      /ownerRole "owner" must be the last role/
+    )
+    assertInvalidConfig(
+      assert,
+      invalid({
+        ...tiered,
+        roles: { owner: 0 },
+        ownerDemotedTo: undefined,
+        permissions: ownerGrants,
+      }),
+      /ownerRole needs at least two roles/
+    )
+  })
+
+  test('requires ownerDemotedTo when peers share the tier below the owner', ({ assert }) => {
+    assertInvalidConfig(
+      assert,
+      invalid({
+        ...tiered,
+        roles: { viewer: 0, admin: 2, auditor: 2, owner: 3 },
+        ownerDemotedTo: undefined,
+        permissions: ownerGrants,
+      }),
+      /ownerDemotedTo is required: "admin", "auditor" share the highest rank below ownerRole; set ownerDemotedTo to one of them/
+    )
+    const defaulted = defineAccessControl({
+      ...tiered,
+      roles: { viewer: 0, auditor: 1, billing: 1, editor: 1, admin: 2, owner: 3 },
+      ownerDemotedTo: undefined,
+    })
+    assert.equal(defaulted.ownerDemotedTo, 'admin')
+    const chosen = defineAccessControl({
+      ...tiered,
+      roles: { viewer: 0, admin: 2, auditor: 2, owner: 3 },
+      ownerDemotedTo: 'auditor',
+      permissions: {
+        project: { read: 'viewer' },
+        members: { list: { only: ['admin', 'owner'] }, manage: { only: ['admin', 'owner'] } },
+        invitations: { manage: { only: ['admin', 'owner'] } },
+      },
+    })
+    assert.equal(chosen.ownerDemotedTo, 'auditor')
+    assert.equal(
+      defineAccessControl({ ...base, ownerDemotedTo: 'viewer' }).ownerDemotedTo,
+      'viewer'
+    )
+  })
+
+  test('rejects an ownerDemotedTo that is unknown, the owner, or without an owner role', ({
+    assert,
+  }) => {
+    for (const ownerDemotedTo of ['ceo', 'owner', 7])
+      assertInvalidConfig(
+        assert,
+        invalid({ ...tiered, ownerDemotedTo }),
+        new RegExp(
+          `ownerDemotedTo ${JSON.stringify(ownerDemotedTo)} must be a role other than ownerRole`
+        )
+      )
+    assertInvalidConfig(
+      assert,
+      invalid({ ...tiered, ownerRole: undefined }),
+      /ownerDemotedTo needs ownerRole/
+    )
+  })
+
+  test('freezes copies of explicit grants and the roles map, leaving the caller writable', ({
+    assert,
+  }) => {
+    const roles: Record<string, number> = { viewer: 0, editor: 1, admin: 2, owner: 3 }
+    const write = { only: ['editor', 'owner'] }
+    const config = {
+      ...base,
+      roles,
+      permissions: { ...base.permissions, project: { read: 'viewer', write } },
+    }
+    const ac = defineAccessControl(config as any)
+    write.only.push('viewer')
+    roles.viewer = 2
+    assert.isFalse(Object.isFrozen(write.only))
+    assert.isFalse(Object.isFrozen(roles))
+    assert.isTrue(Object.isFrozen((ac.config.permissions as any).project.write.only))
+    assert.deepEqual((ac.config.permissions as any).project.write, { only: ['editor', 'owner'] })
+    assert.isFalse(ac.can('viewer', 'project:write'))
+    assert.equal(ac.rank('viewer'), 0)
+    assert.equal((ac.config.roles as Record<string, number>).viewer, 0)
+    assert.isTrue(Object.isFrozen(ac.config.roles))
+  })
+
+  test('rejects an owner role that does not hold every reserved key', ({ assert }) => {
+    for (const [resource, action] of [
+      ['members', 'list'],
+      ['members', 'manage'],
+      ['invitations', 'manage'],
+    ] as const) {
+      const permissions = structuredClone(ownerGrants) as Record<string, Record<string, unknown>>
+      permissions[resource][action] = { only: ['viewer'] }
+      assertInvalidConfig(
+        assert,
+        invalid({ ...tiered, roles: { viewer: 0, admin: 1, owner: 2 }, permissions }),
+        new RegExp(
+          `ownerRole "owner" must hold the reserved key ${resource}:${action}; add "owner" to its \\{ only: \\[\\.\\.\\.\\] \\} list`
+        )
+      )
+    }
+    defineAccessControl({
+      ...base,
+      permissions: { ...base.permissions, project: { read: { only: ['viewer'] } } },
+    })
   })
 })

@@ -13,7 +13,7 @@ As an active scope owner, I want to transfer scope ownership so that a scope con
 
 - Transfer is unavailable if no owner role is configured.
 - Actor must be the active owner; target must be a different active member with a configured role. A scope row that does not exist is refused with `E_ACCESS_CONTROL_FORBIDDEN` (403) when the scope is locked, before the actor is checked.
-- The target becomes owner and prior owner is demoted to highest non-owner role in same transaction; event records transfer.
+- The target becomes owner and prior owner is demoted to `ownerDemotedTo` (by default the role on the highest rank below the owner) in the same transaction; event records transfer.
 
 ## User flow
 

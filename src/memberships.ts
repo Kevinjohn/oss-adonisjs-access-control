@@ -113,18 +113,18 @@ function indexRolesByScope(memberships: Membership[]): Map<ScopeKey, string> {
  * ```
  */
 export class MembershipService<Role extends string = string> {
-  readonly #access: AccessControl<readonly [Role, ...Role[]], any>
+  readonly #access: AccessControl<any, any>
   readonly #db: Database
   readonly #runner: TransactionRunner
 
-  constructor(
-    access: AccessControl<readonly [Role, ...Role[]], any>,
-    db: Database,
-    runner: TransactionRunner
-  ) {
+  constructor(access: AccessControl<any, any>, db: Database, runner: TransactionRunner) {
     this.#access = access
     this.#db = db
     this.#runner = runner
+  }
+
+  get #roles(): readonly Role[] {
+    return this.#access.roles as readonly Role[]
   }
 
   get #table(): string {
@@ -395,7 +395,7 @@ export class MembershipService<Role extends string = string> {
    * role and `members:manage`. The target is looked at only after these pass.
    */
   async #requireManager(trx: Trx, scopeId: ScopeKey, actorId: UserKey): Promise<Membership> {
-    const state = classifyMembership(this.#access.roles, await this.#read(trx, scopeId, actorId))
+    const state = classifyMembership(this.#roles, await this.#read(trx, scopeId, actorId))
     if (state.kind === 'historical') throw new E_ACCESS_CONTROL_UNKNOWN_ROLE()
     if (state.kind !== 'active' || !this.#access.can(state.membership.role, 'members:manage'))
       throw new E_ACCESS_CONTROL_FORBIDDEN()
@@ -454,7 +454,7 @@ export class MembershipService<Role extends string = string> {
     userId: UserKey,
     trx?: Trx
   ): Promise<(Membership & { role: Role; status: 'active' }) | null> {
-    const state = classifyMembership(this.#access.roles, await this.find(scopeId, userId, trx))
+    const state = classifyMembership(this.#roles, await this.find(scopeId, userId, trx))
     if (state.kind === 'historical') throw new E_ACCESS_CONTROL_UNKNOWN_ROLE()
     return state.kind === 'active' ? state.membership : null
   }
@@ -516,10 +516,7 @@ export class MembershipService<Role extends string = string> {
    */
   async authorize(input: AuthorizeInput): Promise<Membership> {
     const trx = this.#requireTrx(input.trx, 'authorize')
-    const state = classifyMembership(
-      this.#access.roles,
-      await this.find(input.scopeId, input.userId, trx)
-    )
+    const state = classifyMembership(this.#roles, await this.find(input.scopeId, input.userId, trx))
     if (state.kind !== 'active' || !this.#access.can(state.membership.role, input.permission))
       throw new E_ACCESS_CONTROL_FORBIDDEN()
     return state.membership
@@ -843,7 +840,7 @@ export class MembershipService<Role extends string = string> {
 
   /**
    * The active owner transfers ownership to an active member with a configured role and
-   * takes the highest non-owner role.
+   * takes `ownerDemotedTo`.
    *
    * @throws {AggregateError} When work and cleanup both fail, or multiple cleanup steps fail in a package-owned transaction.
    *
@@ -858,8 +855,7 @@ export class MembershipService<Role extends string = string> {
     const normalizedScope = this.#requireScopeKey(input.scopeId)
     const normalizedToUser = this.#requireUserKey(input.toUserId, 'toUserId')
     const normalizedActor = this.#requireUserKey(input.actor.id, 'actor.id')
-    const roles = this.#access.roles
-    const demotedTo = roles[roles.length - 2]
+    const demotedTo: string = this.#access.ownerDemotedTo
     await this.#run(input.trx, async (trx) => {
       const {
         scopeId,

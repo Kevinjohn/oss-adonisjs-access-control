@@ -43,7 +43,7 @@ function describeKeyRefusal(scopeId: unknown, error: Error): string {
 
 /**
  * Runs after the authentication middleware. No user, a malformed scope key, no membership, a
- * suspended membership or a stored role outside the configured tuple all refuse with
+ * suspended membership or a stored role outside the configured roles all refuse with
  * `E_ACCESS_CONTROL_FORBIDDEN`; otherwise `ctx.membership` is set. Each invocation clears any prior membership before resolving.
  * `NODE_DEBUG=access-control:scope` logs the cause of a key or role refusal.
  *

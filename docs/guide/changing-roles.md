@@ -1,7 +1,7 @@
 # Changing roles and checking the database
 
-Roles are stored by name, so a change to the role tuple or the owner role is a deployment with a
-data migration. The doctor command checks the memberships table before and after.
+Roles are stored by name, so renaming or removing a role, or changing the owner role, is a
+deployment with a data migration. The doctor command checks the memberships table before and after.
 
 ## The doctor
 
@@ -92,8 +92,15 @@ service.
 
 ## Turn the owner role off
 
-Remove `ownerRole`. The stored owner rows keep their role name, which must stay in `roles` or be
-renamed as above. Owner protection and ownership transfer stop applying.
+Remove `ownerRole`, and `ownerDemotedTo` when it is set. The stored owner rows keep their role
+name, which must stay in `roles` or be renamed as above. Owner protection and ownership transfer
+stop applying.
+
+## Change a rank or a grant
+
+Ranks, tiers and permission values are not stored, so moving a role to another tier, turning a
+tuple into a tiered map with the same names, or changing who holds a key is a code change. It
+changes who may manage whom and what each member may do from the next request.
 
 ## Rename a permission key
 

@@ -156,6 +156,14 @@ if (await bouncer.allows('members:manage')) {
 Keys use a colon, so in Edge templates write `@can('project:write')`; the dot form is not
 available because Edge reads it as a path.
 
+With a [tiered roles map](roles.md#roles) and `only` grants, an ability holds for exactly the
+roles its key grants, whatever their rank. With `billing: { manage: { only: ['billing', 'owner'] }
+}`, an `admin` member is refused `billing:manage` even though it outranks `billing`:
+
+```ts
+await bouncer.allows('billing:manage') // true for billing and owner members, false for admin
+```
+
 ## Record-level rules
 
 The abilities answer "may this member do this kind of thing in this scope". Whether the member

@@ -20,8 +20,9 @@ and ad-hoc owner-transfer locks across controllers, you declare your role ladder
 
 ## Why use it
 
-- **Typed role ladder in code.** Declare roles from lowest to highest and map each
-  `resource:operation` permission to a minimum role — checked at compile time.
+- **Typed role ladder in code.** Declare roles from lowest to highest, with peers sharing a tier
+  when you need them, and grant each `resource:operation` permission to a minimum role or
+  exactly the roles in `{ only: [...] }` — checked at compile time.
 - **Safe membership mutations.** Role changes, removals and suspensions enforce rank rules through a
   locking path on SQLite, PostgreSQL and MySQL. Configure `ownerRole` to protect the scope's
   sole active owner and enable atomic ownership transfer.

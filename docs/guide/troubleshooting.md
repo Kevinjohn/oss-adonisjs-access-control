@@ -19,21 +19,28 @@ status and message. For setup, see [getting started](getting-started.md) and the
 | `no database is attached; register the provider or call attach(db, runner) first`.                             | `memberships` was used on an instance the provider never attached, often in a script or a unit test.                                                                                                                                                      | Register `@kevinjohn/adonisjs-access-control/access_control_provider` and boot the application before using the service.                                                                                            |
 | Importing `services/main` fails with `services/main requires an AdonisJS application` (`E_RUNTIME_EXCEPTION`). | The module was imported where AdonisJS has not created an application, such as a plain Node.js script or a unit test that does not boot one.                                                                                                              | Import `services/main` only inside the application, or build and `attach` an `AccessControl` yourself in the script.                                                                                                |
 
-`defineAccessControl` validates the declaration when `config/access_control.ts` loads, without
+`defineConfig` (an alias of `defineAccessControl`) validates the declaration when `config/access_control.ts` loads, without
 reading the database. An invalid declaration raises AdonisJS's `InvalidArgumentsException` and
 names the problem after `access-control: invalid configuration:`. Invalid stored membership rows
 raise `E_ACCESS_CONTROL_INVALID_CONFIG` at read time.
 
-| Message names                                                    | Fix                                                                                |
-| ---------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
-| `roles must list at least one role`                              | Give `roles` at least one name.                                                    |
-| `role name ... must match ^[a-z][a-z0-9_-]*$` or `duplicate ...` | Use unique lower-case names of up to 32 characters.                                |
-| `resource name ...` or `action name ...`                         | Use names matching `^[a-z][a-zA-Z0-9]*$`.                                          |
-| `permission resource:action names ..., not a role`               | Name a role from `roles` as the key's lowest role.                                 |
-| `reserved key ... is missing`                                    | Declare `members:list`, `members:manage` and `invitations:manage`.                 |
-| `ownerRole needs at least two roles` or `must be the last role`  | Put the owner role last, after at least one other role.                            |
-| `... is not a plain SQL identifier`                              | Use a plain table name for `users.table`, `scope.table` and `membershipsTable`.    |
-| `... must be integer, string or uuid`                            | Set `users.keyType` and `scope.keyType` to match the primary keys of those tables. |
+| Message names                                                   | Fix                                                                                |
+| --------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| `roles must list at least one role`                             | Give `roles` at least one name.                                                    |
+| `roles: role name ... must match` or `roles: duplicate ...`     | Use unique lower-case names of up to 32 characters.                                |
+| `resource name ...` or `action name ...`                        | Use names matching `^[a-z][a-zA-Z0-9]*$`.                                          |
+| `permission resource:action names ..., not a role`              | Name roles from `roles` in the key's value.                                        |
+| `roles.<role> has rank ...`                                     | Give each role in a `roles` map a non-negative integer tier.                       |
+| `... which shares its rank with ...`                            | Write `{ only: [...] }` with the roles that hold the key.                          |
+| `permission ... is a bare list`                                 | Wrap the list as `{ only: [...] }`, or name the lowest role that holds the key.    |
+| `permission ... must be a role name or { only: [...] }`         | Give the key a role name or `{ only: [...] }` with at least one role.              |
+| `permission ... lists ... twice`                                | Name each role once in the key's `only` list.                                      |
+| `reserved key ... is missing`                                   | Declare `members:list`, `members:manage` and `invitations:manage`.                 |
+| `ownerRole needs at least two roles` or `must be the last role` | Put the owner role last and alone on the highest rank, after another role.         |
+| `ownerRole ... must hold the reserved key ...`                  | Add the owner role to that key's `{ only: [...] }` list.                           |
+| `ownerDemotedTo is required` or `ownerDemotedTo ...`            | Set `ownerDemotedTo` to a non-owner role; it needs `ownerRole`.                    |
+| `... is not a plain SQL identifier`                             | Use a plain table name for `users.table`, `scope.table` and `membershipsTable`.    |
+| `... must be integer, string or uuid`                           | Set `users.keyType` and `scope.keyType` to match the primary keys of those tables. |
 
 ## Stored membership rows
 
@@ -80,7 +87,8 @@ On MySQL the role and status checks compare exact bytes, as the package does at 
 Assigning a second owner beside a suspended owner row leaves two owner rows. In one application
 migration, for each reported row:
 
-1. Give the row your highest non-owner role and keep its status, so the user is not reactivated:
+1. Give the row your `ownerDemotedTo` role (`accessControl.ownerDemotedTo`) and keep its status, so
+   the user is not reactivated:
 
    ```sql
    UPDATE memberships SET role = 'admin' WHERE id = 42 AND role = 'owner' AND status <> 'active';
@@ -127,7 +135,8 @@ A generated ability returns false, and `bouncer.authorize` throws `E_AUTHORIZATI
 - The membership belongs to another user than the Bouncer's subject. Build the Bouncer for the
   user the membership belongs to; under view-as, that is the effective user.
 - The membership is suspended or its role is unknown.
-- The role ranks below the key's lowest role. That is the intended answer.
+- The role ranks below the role the key names, or the key lists roles and this role is not one
+  of them, even when it ranks higher. That is the intended answer.
 
 A key that is not declared compiles only when the Bouncer is built from the `services/main`
 singleton, which is typed as a bare `AccessControl`; build it from `#config/access_control`.

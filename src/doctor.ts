@@ -86,7 +86,8 @@ async function inspectDatabase(
   client: QueryClientContract
 ): Promise<DoctorReport> {
   const { access } = input
-  const { membershipsTable, users, scope: scopeConfig, roles, ownerRole } = access.config
+  const { membershipsTable, users, scope: scopeConfig, ownerRole } = access.config
+  const roles: readonly string[] = access.roles
   // A fresh schema builder per call: knex queues statements on a reused builder.
   const createSchemaBuilder = () => client.schema
   const checks: DoctorCheck[] = []

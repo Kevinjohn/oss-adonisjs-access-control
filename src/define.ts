@@ -15,6 +15,9 @@ import type {
   PermissionKeyOf,
   PermissionMap,
   ResolvedAccessControlConfig,
+  RoleInput,
+  RoleListOf,
+  RoleNameOf,
   RuleResult,
   ScopeKey,
   TransactionRunner,
@@ -28,39 +31,169 @@ const reservedKeys = ['members:list', 'members:manage', 'invitations:manage'] as
 type Attachment<Role extends string> =
   { kind: 'unattached' } | { kind: 'attached'; service: MembershipService<Role> }
 
+/** A config value for an error message; never throws, whatever the value. */
+function describeValue(value: unknown): string {
+  if (typeof value === 'number' || typeof value === 'bigint') return String(value)
+  try {
+    return String(JSON.stringify(value))
+  } catch {
+    return Object.prototype.toString.call(value)
+  }
+}
+
 function createInvalidConfigError(detail: string): InvalidArgumentsException {
   return new InvalidArgumentsException(`access-control: invalid configuration: ${detail}`)
 }
 
 function assertIdentifier(name: string, value: unknown): void {
   if (typeof value !== 'string' || !sqlIdentifierPattern.test(value))
-    throw createInvalidConfigError(`${name} ${JSON.stringify(value)} is not a plain SQL identifier`)
+    throw createInvalidConfigError(`${name} ${describeValue(value)} is not a plain SQL identifier`)
 }
 
 function assertKeyType(name: string, value: unknown): void {
   if (!keyTypes.includes(value as KeyType))
     throw createInvalidConfigError(
-      `${name} ${JSON.stringify(value)} must be integer, string or uuid`
+      `${name} ${describeValue(value)} must be integer, string or uuid`
     )
 }
 
-/** Validation per specification 2.3; returns the matrix the rules read. */
-function requireRoleMatrix(config: AccessControlConfig<any, any>): RoleMatrix {
-  const roles: unknown = config.roles
-  if (!Array.isArray(roles) || roles.length === 0)
-    throw createInvalidConfigError('roles must list at least one role')
-  for (const role of roles) {
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  if (typeof value !== 'object' || value === null) return false
+  const prototype: unknown = Object.getPrototypeOf(value)
+  return prototype === Object.prototype || prototype === null
+}
+
+/** Role names to ranks, lowest rank first; declaration order holds within a rank. */
+function requireRoleRanks(roles: unknown): Map<string, number> {
+  const entries: [unknown, unknown][] = Array.isArray(roles)
+    ? Array.from(roles, (role, index) => [role, index])
+    : isPlainObject(roles)
+      ? Object.entries(roles)
+      : []
+  if (entries.length === 0) throw createInvalidConfigError('roles must list at least one role')
+  const ranks = new Map<string, number>()
+  for (const [role, roleRank] of entries) {
     if (typeof role !== 'string' || !rolePattern.test(role) || role.length > 32)
       throw createInvalidConfigError(
-        `role name ${JSON.stringify(role)} must match ^[a-z][a-z0-9_-]*$ and be at most 32 characters`
+        `roles: role name ${describeValue(role)} must match ^[a-z][a-z0-9_-]*$ and be at most 32 characters`
       )
-    if (roles.indexOf(role) !== roles.lastIndexOf(role))
-      throw createInvalidConfigError(`duplicate role "${role}"`)
+    if (ranks.has(role)) throw createInvalidConfigError(`roles: duplicate role "${role}"`)
+    if (typeof roleRank !== 'number' || !Number.isSafeInteger(roleRank) || roleRank < 0)
+      throw createInvalidConfigError(
+        `roles.${role} has rank ${describeValue(roleRank)}; a rank must be a non-negative integer`
+      )
+    ranks.set(role, roleRank)
   }
+  return new Map([...ranks].sort(([, left], [, right]) => left - right))
+}
+
+function listRolesOnRank(ranks: ReadonlyMap<string, number>, roleRank: number): string[] {
+  return [...ranks].filter(([, candidate]) => candidate === roleRank).map(([role]) => role)
+}
+
+/** The roles holding one permission: a role and every higher rank, or exactly the `only` roles. */
+function requireGrant(
+  key: string,
+  grant: unknown,
+  ranks: ReadonlyMap<string, number>
+): ReadonlySet<string> {
+  const notARole = (role: unknown) =>
+    createInvalidConfigError(`permission ${key} names ${describeValue(role)}, not a role`)
+  if (typeof grant === 'string') {
+    const minimum = ranks.get(grant)
+    if (minimum === undefined) throw notARole(grant)
+    const peers = listRolesOnRank(ranks, minimum)
+    if (peers.length > 1)
+      throw createInvalidConfigError(
+        `permission ${key} names "${grant}", which shares its rank with ${peers
+          .filter((peer) => peer !== grant)
+          .map((peer) => `"${peer}"`)
+          .join(', ')}; write { only: [...] } with the roles that hold it`
+      )
+    return new Set([...ranks].filter(([, roleRank]) => roleRank >= minimum).map(([role]) => role))
+  }
+  if (Array.isArray(grant))
+    throw createInvalidConfigError(
+      `permission ${key} is a bare list; write { only: [...] } for exactly those roles, or a role name for it and every higher rank`
+    )
+  const only: unknown = isPlainObject(grant) ? grant.only : undefined
+  if (
+    !isPlainObject(grant) ||
+    Object.keys(grant).length !== 1 ||
+    !Array.isArray(only) ||
+    only.length === 0
+  )
+    throw createInvalidConfigError(
+      `permission ${key} must be a role name or { only: [...] } with at least one role`
+    )
+  const holders = new Set<string>()
+  for (const role of only) {
+    if (typeof role !== 'string' || !ranks.has(role)) throw notARole(role)
+    if (holders.has(role)) throw createInvalidConfigError(`permission ${key} lists "${role}" twice`)
+    holders.add(role)
+  }
+  return holders
+}
+
+/**
+ * Checks the owner role and returns its demotion role: the configured one, or the only role on
+ * the rank below the owner.
+ */
+function requireOwnerDemotedTo(
+  config: AccessControlConfig<any, any>,
+  roles: readonly string[],
+  ranks: ReadonlyMap<string, number>,
+  rolesByPermission: ReadonlyMap<string, ReadonlySet<string>>
+): string | undefined {
+  const ownerRole: unknown = config.ownerRole
+  const ownerDemotedTo: unknown = config.ownerDemotedTo
+  if (ownerRole === undefined) {
+    if (ownerDemotedTo !== undefined)
+      throw createInvalidConfigError('ownerDemotedTo needs ownerRole')
+    return undefined
+  }
+  if (roles.length < 2) throw createInvalidConfigError('ownerRole needs at least two roles')
+  const highest = roles[roles.length - 1]
+  if (ownerRole !== highest || listRolesOnRank(ranks, ranks.get(highest)!).length > 1)
+    throw createInvalidConfigError(
+      `ownerRole ${describeValue(ownerRole)} must be the last role and the only role on the highest rank`
+    )
+  // A list grant inherits nothing, so the owner must be listed to stay in charge of the scope.
+  for (const key of reservedKeys)
+    if (!rolesByPermission.get(key)!.has(highest))
+      throw createInvalidConfigError(
+        `ownerRole "${highest}" must hold the reserved key ${key}; add "${highest}" to its { only: [...] } list`
+      )
+  if (ownerDemotedTo !== undefined) {
+    if (
+      typeof ownerDemotedTo !== 'string' ||
+      !ranks.has(ownerDemotedTo) ||
+      ownerDemotedTo === ownerRole
+    )
+      throw createInvalidConfigError(
+        `ownerDemotedTo ${describeValue(ownerDemotedTo)} must be a role other than ownerRole`
+      )
+    return ownerDemotedTo
+  }
+  const below = listRolesOnRank(ranks, ranks.get(roles[roles.length - 2])!)
+  if (below.length > 1)
+    throw createInvalidConfigError(
+      `ownerDemotedTo is required: ${below.map((role) => `"${role}"`).join(', ')} share the highest rank below ownerRole; set ownerDemotedTo to one of them`
+    )
+  return below[0]
+}
+
+/** Validation per specification 2.3; returns the matrix the rules read and the demotion role. */
+function requireRoleMatrix(config: AccessControlConfig<any, any>): {
+  matrix: RoleMatrix
+  ownerDemotedTo: string | undefined
+} {
+  const ranks = requireRoleRanks(config.roles)
+  const roles = Object.freeze([...ranks.keys()])
   const permissions: unknown = config.permissions
   if (typeof permissions !== 'object' || permissions === null)
     throw createInvalidConfigError('permissions must be an object of resources')
-  const minimumRoleByPermission = new Map<string, string>()
+  const rolesByPermission = new Map<string, ReadonlySet<string>>()
   for (const [resource, operations] of Object.entries(permissions as Record<string, unknown>)) {
     if (!namePattern.test(resource))
       throw createInvalidConfigError(
@@ -68,27 +201,19 @@ function requireRoleMatrix(config: AccessControlConfig<any, any>): RoleMatrix {
       )
     if (typeof operations !== 'object' || operations === null)
       throw createInvalidConfigError(`resource "${resource}" must map operations to roles`)
-    for (const [operation, role] of Object.entries(operations as Record<string, unknown>)) {
+    for (const [operation, grant] of Object.entries(operations as Record<string, unknown>)) {
       if (!namePattern.test(operation))
         throw createInvalidConfigError(
           `operation name ${JSON.stringify(operation)} must match ^[a-z][a-zA-Z0-9]*$`
         )
-      if (typeof role !== 'string' || !roles.includes(role))
-        throw createInvalidConfigError(
-          `permission ${resource}:${operation} names ${JSON.stringify(role)}, not a role`
-        )
-      minimumRoleByPermission.set(`${resource}:${operation}`, role)
+      const key = `${resource}:${operation}`
+      rolesByPermission.set(key, requireGrant(key, grant, ranks))
     }
   }
   for (const key of reservedKeys)
-    if (!minimumRoleByPermission.has(key))
+    if (!rolesByPermission.has(key))
       throw createInvalidConfigError(`reserved key ${key} is missing`)
-  const ownerRole: unknown = config.ownerRole
-  if (ownerRole !== undefined) {
-    if (roles.length < 2) throw createInvalidConfigError('ownerRole needs at least two roles')
-    if (ownerRole !== roles[roles.length - 1])
-      throw createInvalidConfigError(`ownerRole ${JSON.stringify(ownerRole)} must be the last role`)
-  }
+  const ownerDemotedTo = requireOwnerDemotedTo(config, roles, ranks, rolesByPermission)
   assertIdentifier('users.table', config.users?.table)
   assertKeyType('users.keyType', config.users?.keyType)
   assertIdentifier('scope.table', config.scope?.table)
@@ -96,9 +221,13 @@ function requireRoleMatrix(config: AccessControlConfig<any, any>): RoleMatrix {
   if (config.membershipsTable !== undefined)
     assertIdentifier('membershipsTable', config.membershipsTable)
   return {
-    roles: Object.freeze([...roles]),
-    ownerRole: ownerRole as string | undefined,
-    minimumRoleByPermission,
+    matrix: {
+      roles,
+      roleRanks: ranks,
+      ownerRole: config.ownerRole as string | undefined,
+      rolesByPermission,
+    },
+    ownerDemotedTo,
   }
 }
 
@@ -148,19 +277,23 @@ function deepFreeze<T>(value: T): T {
  * ```
  */
 export class AccessControl<
-  const R extends readonly [string, ...string[]] = readonly [string, ...string[]],
-  const P extends PermissionMap<R[number]> = PermissionMap<R[number]>,
+  const R extends RoleInput = RoleInput,
+  const P extends PermissionMap<string> = PermissionMap<RoleNameOf<R>>,
 > {
   /** The validated, frozen configuration. */
   readonly config: ResolvedAccessControlConfig<R, P>
-  /** Roles, lowest rank first. */
-  readonly roles: Readonly<R>
+  /** Roles, lowest rank first; a tiered map is listed by tier, in declaration order within one. */
+  readonly roles: RoleListOf<R>
+  /** Each role's rank: the tuple index, or the tier from the map. */
+  readonly roleRanks: Readonly<Record<RoleNameOf<R>, number>>
   /** The owner role, when owner rules are enabled. */
-  readonly ownerRole: R[number] | undefined
+  readonly ownerRole: RoleNameOf<R> | undefined
+  /** The role a previous owner takes in `transferOwnership`, when owner rules are enabled. */
+  readonly ownerDemotedTo: RoleNameOf<R> | undefined
   /** Every permission key, in declaration order. */
   readonly permissionKeys: readonly PermissionKeyOf<P>[]
   readonly #matrix: RoleMatrix
-  #attachment: Attachment<R[number]> = { kind: 'unattached' }
+  #attachment: Attachment<RoleNameOf<R>> = { kind: 'unattached' }
 
   static {
     releaseAttachedService = (access, service) => {
@@ -170,25 +303,37 @@ export class AccessControl<
   }
 
   constructor(config: AccessControlConfig<R, P>) {
-    this.#matrix = requireRoleMatrix(config)
-    // Freeze copies, so the caller's own objects stay writable.
+    const { matrix, ownerDemotedTo } = requireRoleMatrix(config)
+    this.#matrix = matrix
+    // Freeze copies, so the caller's own objects stay writable. `roles` keeps the shape it was
+    // given, so a configuration rebuilt from a spread of `config` keeps its tiers.
     this.config = deepFreeze({
       ...config,
-      roles: [...config.roles] as unknown as R,
+      roles: Array.isArray(config.roles) ? [...config.roles] : { ...config.roles },
       users: { ...config.users },
       scope: { ...config.scope },
       permissions: Object.fromEntries(
         Object.entries(config.permissions).map(([resource, operations]) => [
           resource,
-          { ...operations },
+          Object.fromEntries(
+            Object.entries(operations).map(([operation, grant]) => [
+              operation,
+              typeof grant === 'string' ? grant : { only: [...grant.only] },
+            ])
+          ),
         ])
-      ) as P,
+      ),
       membershipsTable: config.membershipsTable ?? 'memberships',
-    }) as ResolvedAccessControlConfig<R, P>
-    this.roles = this.config.roles
+    }) as unknown as ResolvedAccessControlConfig<R, P>
+    this.roles = matrix.roles as RoleListOf<R>
+    // Without a prototype, so a stored role such as `constructor` reads as no rank.
+    this.roleRanks = Object.freeze(
+      Object.assign(Object.create(null), Object.fromEntries(matrix.roleRanks))
+    )
     this.ownerRole = this.config.ownerRole
+    this.ownerDemotedTo = ownerDemotedTo as RoleNameOf<R> | undefined
     this.permissionKeys = Object.freeze([
-      ...this.#matrix.minimumRoleByPermission.keys(),
+      ...this.#matrix.rolesByPermission.keys(),
     ] as PermissionKeyOf<P>[])
     Object.freeze(this)
   }
@@ -232,7 +377,7 @@ export class AccessControl<
    * const memberships = access.memberships
    * ```
    */
-  get memberships(): MembershipService<R[number]> {
+  get memberships(): MembershipService<RoleNameOf<R>> {
     if (this.#attachment.kind === 'unattached')
       throw new RuntimeException(
         'access-control: no database is attached; register the provider or call attach(db, runner) first'
@@ -266,15 +411,15 @@ export class AccessControl<
    */
   buildClientMembership(
     membership: Membership | null | undefined
-  ): ClientMembershipSummary<R[number], PermissionKeyOf<P>> | null {
+  ): ClientMembershipSummary<RoleNameOf<R>, PermissionKeyOf<P>> | null {
     return buildClientMembershipSummary(this, membership) as ClientMembershipSummary<
-      R[number],
+      RoleNameOf<R>,
       PermissionKeyOf<P>
     > | null
   }
 
   /**
-   * The index of the role in `roles`, -1 when unknown.
+   * The rank of the role: its index in a roles tuple or its tier in a roles map; -1 when unknown.
    *
    * @example
    * ```ts
@@ -317,8 +462,8 @@ export class AccessControl<
    * const roles = access.assignableRoles('admin')
    * ```
    */
-  assignableRoles(actorRole: string): R[number][] {
-    return rules.listAssignableRoles(this.#matrix, actorRole) as R[number][]
+  assignableRoles(actorRole: string): RoleNameOf<R>[] {
+    return rules.listAssignableRoles(this.#matrix, actorRole) as RoleNameOf<R>[]
   }
 
   /**
@@ -444,8 +589,8 @@ export class AccessControl<
  * ```
  */
 export function defineAccessControl<
-  const R extends readonly [string, ...string[]],
-  const P extends PermissionMap<R[number]>,
+  const R extends RoleInput,
+  const P extends PermissionMap<RoleNameOf<R>>,
 >(config: AccessControlConfig<R, P>): AccessControl<R, P> {
   return new AccessControl(config)
 }

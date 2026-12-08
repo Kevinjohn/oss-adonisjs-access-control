@@ -30,6 +30,17 @@ const key: PermissionKeyOf<typeof config> = 'members:manage'
 const badRole: RoleOf<typeof config> = 'owner'
 // @ts-expect-error undeclared permission keys are rejected
 const badKey: PermissionKeyOf<typeof config> = 'project:read'
+const tiered = defineConfig({
+  roles: { viewer: 0, billing: 1, admin: 1 },
+  users: { table: 'users', keyType: 'integer' },
+  scope: { table: 'teams', keyType: 'integer' },
+  permissions: {
+    members: { list: 'viewer', manage: { only: ['admin'] } },
+    // @ts-expect-error a bare array is not a grant in the installed types
+    invitations: { manage: ['admin'] },
+  },
+})
+const peer: RoleOf<typeof tiered> = 'billing'
 const options: ScopeMiddlewareOptions = { resolveScope: (ctx) => ctx.params.scopeId }
 const rootOptions: RootScopeMiddlewareOptions = options
 type PublicTypes = [
@@ -39,4 +50,4 @@ type PublicTypes = [
   MembershipChange<typeof role>,
 ]
 const checks = (types: PublicTypes) => types
-void [sameSignature, scope, role, key, badRole, badKey, rootOptions, checks]
+void [sameSignature, scope, role, key, badRole, badKey, peer, rootOptions, checks]

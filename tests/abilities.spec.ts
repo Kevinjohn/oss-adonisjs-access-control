@@ -165,3 +165,37 @@ test.group('abilities: Bouncer integration (spec 8)', () => {
     assert.isFalse(await edge.cannot('project:write'))
   })
 })
+
+test.group('abilities: tiered roles and explicit grants (#265)', () => {
+  const tiered = defineAccessControl({
+    roles: { viewer: 0, auditor: 1, billing: 1, editor: 1, admin: 2, owner: 3 },
+    ownerRole: 'owner',
+    ownerDemotedTo: 'admin',
+    users: { table: 'users', keyType: 'integer' },
+    scope: { table: 'teams', keyType: 'integer' },
+    permissions: {
+      project: { read: 'viewer', write: { only: ['editor', 'admin', 'owner'] } },
+      billing: { manage: { only: ['billing', 'owner'] } },
+      audit: { read: { only: ['auditor', 'admin', 'owner'] } },
+      members: { list: 'admin', manage: 'admin' },
+      invitations: { manage: 'admin' },
+    },
+  })
+  const allows = (role: string, key: keyof ReturnType<typeof tiered.abilities>) =>
+    new Bouncer(
+      () => alice,
+      tiered.abilities(() => membership(1, role))
+    ).allows(key)
+
+  test('orthogonal peers hold only their own grants', async ({ assert }) => {
+    assert.isFalse(await allows('admin', 'billing:manage'))
+    assert.isTrue(await allows('billing', 'billing:manage'))
+    assert.isFalse(await allows('billing', 'project:write'))
+    assert.isTrue(await allows('billing', 'project:read'))
+    assert.isTrue(await allows('editor', 'project:write'))
+    assert.isFalse(await allows('editor', 'audit:read'))
+    assert.isTrue(await allows('auditor', 'audit:read'))
+    assert.isTrue(await allows('owner', 'billing:manage'))
+    assert.isFalse(await allows('ghost', 'project:read'))
+  })
+})

@@ -432,3 +432,135 @@ test.group('rules: canAdministerIdentity (spec 3.4)', () => {
     )
   })
 })
+
+/** Issue #265: peers share a tier; `only` grants exactly the roles named. */
+const tiered = defineAccessControl({
+  roles: { viewer: 0, auditor: 1, billing: 1, editor: 1, admin: 2, owner: 3 },
+  ownerRole: 'owner',
+  ownerDemotedTo: 'admin',
+  users: { table: 'users', keyType: 'integer' },
+  scope: { table: 'teams', keyType: 'integer' },
+  permissions: {
+    project: { read: 'viewer', write: { only: ['editor', 'admin', 'owner'] } },
+    billing: { manage: { only: ['billing', 'owner'] } },
+    audit: { read: { only: ['auditor', 'admin', 'owner'] } },
+    members: { list: 'admin', manage: { only: ['editor', 'admin', 'owner'] } },
+    invitations: { manage: 'admin' },
+  },
+})
+
+test.group('rules: tiered roles and explicit grants (#265)', () => {
+  test('rank is the tier, shared by peers, -1 when unknown', ({ assert }) => {
+    assert.deepEqual(
+      tiered.roles.map((role) => tiered.rank(role)),
+      [0, 1, 1, 1, 2, 3]
+    )
+    assert.equal(tiered.rank('billing'), tiered.rank('editor'))
+    assert.equal(tiered.rank('ceo'), -1)
+    assert.equal(tiered.rank('toString'), -1)
+  })
+
+  test('an only grant holds for exactly its roles; a name grants its rank and above', ({
+    assert,
+  }) => {
+    const table: Record<string, Record<string, boolean>> = {
+      'project:read': {
+        viewer: true,
+        auditor: true,
+        billing: true,
+        editor: true,
+        admin: true,
+        owner: true,
+      },
+      'project:write': {
+        viewer: false,
+        auditor: false,
+        billing: false,
+        editor: true,
+        admin: true,
+        owner: true,
+      },
+      'billing:manage': {
+        viewer: false,
+        auditor: false,
+        billing: true,
+        editor: false,
+        admin: false,
+        owner: true,
+      },
+      'audit:read': {
+        viewer: false,
+        auditor: true,
+        billing: false,
+        editor: false,
+        admin: true,
+        owner: true,
+      },
+    }
+    for (const [key, byRole] of Object.entries(table))
+      for (const [role, expected] of Object.entries(byRole))
+        assert.equal(tiered.can(role, key), expected, `${role} ${key}`)
+    assert.isFalse(tiered.can('ceo', 'billing:manage'))
+    assert.isFalse(tiered.can('billing', 'billing:refund'))
+  })
+
+  test('permissionsFor lists only the keys each peer holds', ({ assert }) => {
+    assert.deepEqual(tiered.permissionsFor('billing'), ['project:read', 'billing:manage'])
+    assert.deepEqual(tiered.permissionsFor('auditor'), ['project:read', 'audit:read'])
+    assert.deepEqual(tiered.permissionsFor('admin'), [
+      'project:read',
+      'project:write',
+      'audit:read',
+      'members:list',
+      'members:manage',
+      'invitations:manage',
+    ])
+  })
+
+  test('assignableRoles reaches every peer on the actor tier and below, never the owner', ({
+    assert,
+  }) => {
+    assert.deepEqual(tiered.assignableRoles('editor'), ['viewer', 'auditor', 'billing', 'editor'])
+    assert.deepEqual(tiered.assignableRoles('admin'), [
+      'viewer',
+      'auditor',
+      'billing',
+      'editor',
+      'admin',
+    ])
+    assert.deepEqual(tiered.assignableRoles('billing'), [])
+    assert.deepEqual(tiered.assignableRoles('owner'), [
+      'viewer',
+      'auditor',
+      'billing',
+      'editor',
+      'admin',
+    ])
+  })
+
+  test('management compares tiers: peers may be managed, a higher tier may not', ({ assert }) => {
+    const manage = (actorRole: string, targetRole: string) =>
+      tiered.decideManagement({ actorRole, targetRole, isSelf: false })
+    assert.deepEqual(manage('editor', 'billing'), ALLOWED)
+    assert.deepEqual(manage('editor', 'auditor'), ALLOWED)
+    assert.deepEqual(manage('editor', 'viewer'), ALLOWED)
+    assert.deepEqual(manage('editor', 'admin'), denied('RANK_TOO_LOW'))
+    assert.deepEqual(manage('billing', 'viewer'), denied('FORBIDDEN'))
+    assert.deepEqual(manage('admin', 'owner'), denied('OWNER_PROTECTED'))
+  })
+
+  test('assignment compares the next role tier with the actor tier', ({ assert }) => {
+    const assign = (actorRole: string, targetRole: string, nextRole: string) =>
+      tiered.decideAssignment({ actorRole, targetRole, nextRole, isSelf: false })
+    assert.deepEqual(assign('editor', 'viewer', 'billing'), ALLOWED)
+    assert.deepEqual(assign('editor', 'auditor', 'editor'), ALLOWED)
+    assert.deepEqual(assign('editor', 'viewer', 'admin'), denied('RANK_TOO_LOW'))
+    assert.deepEqual(assign('admin', 'billing', 'owner'), denied('OWNER_PROTECTED'))
+    assert.isTrue(
+      tiered.canAdministerIdentity(new Map([[1, 'editor']]), new Map([[1, 'billing']]), false)
+    )
+    assert.isFalse(
+      tiered.canAdministerIdentity(new Map([[1, 'editor']]), new Map([[1, 'admin']]), false)
+    )
+  })
+})

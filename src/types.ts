@@ -131,31 +131,72 @@ export interface MembershipPage {
 }
 
 /**
- * The permission matrix: resource, then action, then the lowest role allowed. The reserved
- * keys `members:list`, `members:manage` and `invitations:manage` are always present.
+ * The `roles` setting: an ordered tuple, lowest first, where the rank is the index; or a map from
+ * role name to a non-negative integer tier, where roles on the same tier are peers.
  */
-export type PermissionMap<Role extends string> = Record<string, Record<string, Role>> & {
-  members: { list: Role; manage: Role } & Record<string, Role>
-  invitations: { manage: Role } & Record<string, Role>
+export type RoleInput = readonly [string, ...string[]] | Readonly<Record<string, number>>
+
+/** The role union of a `roles` setting: the tuple's entries or the map's keys. */
+export type RoleNameOf<R extends RoleInput> = R extends readonly string[]
+  ? R[number]
+  : keyof R & string
+
+/** The resolved role list: the tuple itself, or the map's roles ordered by tier. */
+export type RoleListOf<R extends RoleInput> = R extends readonly string[]
+  ? Readonly<R>
+  : readonly [RoleNameOf<R>, ...RoleNameOf<R>[]]
+
+/**
+ * Who holds a permission: a role name grants it to that role and every role ranked above it;
+ * `{ only: [...] }` grants it to exactly the roles listed. A bare array is not a grant: wrap it
+ * as `{ only: [...] }`.
+ */
+export type PermissionGrant<Role extends string> =
+  Role | { readonly only: readonly [Role, ...Role[]] }
+
+/**
+ * The permission matrix: resource, then action, then who holds it. The reserved keys
+ * `members:list`, `members:manage` and `invitations:manage` are always present.
+ */
+export type PermissionMap<Role extends string> = Record<
+  string,
+  Record<string, PermissionGrant<Role>>
+> & {
+  members: { list: PermissionGrant<Role>; manage: PermissionGrant<Role> } & Record<
+    string,
+    PermissionGrant<Role>
+  >
+  invitations: { manage: PermissionGrant<Role> } & Record<string, PermissionGrant<Role>>
 }
 
 /** The configuration accepted by `defineAccessControl`. */
 export interface AccessControlConfig<
-  R extends readonly [string, ...string[]],
-  P extends PermissionMap<R[number]>,
+  R extends RoleInput,
+  P extends PermissionMap<string> = PermissionMap<RoleNameOf<R>>,
 > {
-  /** Lowest rank first. Rank is the index. */
+  /**
+   * A tuple, lowest rank first, where the rank is the index; or a map from role name to tier,
+   * where roles on the same tier are peers.
+   */
   roles: R
-  /** Optional. Must be the last (highest) role when set. Enables owner rules. */
-  ownerRole?: R[number]
+  /** Optional. Must be the only role on the highest rank when set. Enables owner rules. */
+  ownerRole?: RoleNameOf<R>
+  /**
+   * The role a previous owner takes in `transferOwnership`. Requires `ownerRole`. Defaults to the
+   * only role on the highest rank below the owner; required when several roles share that rank.
+   */
+  ownerDemotedTo?: RoleNameOf<R>
   /** The app's users table and key type (must match Account Kit's). */
   users: { table: string; keyType: KeyType }
   /** The app's scope (team) table and key type. */
   scope: { table: string; keyType: KeyType }
   /** Memberships table name. Default 'memberships'. Set it when the app already has that table. */
   membershipsTable?: string
-  /** resource -> action -> lowest role allowed. Must include the reserved keys. */
-  permissions: P
+  /**
+   * resource -> action -> grant. A role name grants that role and every higher rank;
+   * `{ only: [...] }` grants exactly those roles. Must include the reserved keys.
+   */
+  permissions: P & PermissionMap<RoleNameOf<R>>
   /**
    * Awaited inside every membership write transaction, after the write. Throwing rolls back a
    * package-owned transaction; in a caller-owned transaction it rejects the operation and the
@@ -163,20 +204,37 @@ export interface AccessControlConfig<
    * It must not lock or write other users' rows or Account Kit tables, which sit earlier in the
    * lock order; writing app tables is fine.
    */
-  onMembershipChanged?: (change: MembershipChange<R[number]>, trx: Trx) => Promise<void>
+  onMembershipChanged?: (change: MembershipChange<RoleNameOf<R>>, trx: Trx) => Promise<void>
 }
 
 /** The validated, frozen configuration carried by an `AccessControl` instance. */
 export type ResolvedAccessControlConfig<
-  R extends readonly [string, ...string[]] = readonly [string, ...string[]],
-  P extends PermissionMap<R[number]> = PermissionMap<R[number]>,
+  R extends RoleInput = RoleInput,
+  P extends PermissionMap<string> = PermissionMap<RoleNameOf<R>>,
 > = Readonly<
-  Omit<AccessControlConfig<R, P>, 'roles' | 'users' | 'scope' | 'permissions'> & {
+  Omit<
+    AccessControlConfig<R, P>,
+    'roles' | 'users' | 'scope' | 'permissions' | 'onMembershipChanged'
+  > & {
+    /** The `roles` setting as given, so a configuration rebuilt from a spread keeps its tiers. */
     readonly roles: Readonly<R>
     readonly users: Readonly<AccessControlConfig<R, P>['users']>
     readonly scope: Readonly<AccessControlConfig<R, P>['scope']>
-    readonly permissions: { readonly [Resource in keyof P]: Readonly<P[Resource]> }
+    readonly permissions: {
+      readonly [Resource in keyof P]: {
+        readonly [Operation in keyof P[Resource]]: P[Resource][Operation] extends {
+          only: infer Only extends readonly [string, ...string[]]
+        }
+          ? { readonly only: Readonly<Only> }
+          : P[Resource][Operation]
+      }
+    }
     readonly membershipsTable: string
+    /**
+     * Declared as a method so an instance typed with its own roles stays assignable to a bare
+     * `AccessControl`, which receives any role string.
+     */
+    onMembershipChanged?(change: MembershipChange<RoleNameOf<R>>, trx: Trx): Promise<void>
   }
 >
 
@@ -193,7 +251,7 @@ export type PermissionKeyOf<T> =
   T extends AccessControl<any, infer P> ? PermissionKeysOfMap<P> : PermissionKeysOfMap<T>
 
 /** The role union of an `AccessControl` instance. */
-export type RoleOf<T> = T extends AccessControl<infer R, any> ? R[number] : never
+export type RoleOf<T> = T extends AccessControl<infer R, any> ? RoleNameOf<R> : never
 
 /** The decision of a pure rule: allowed, or denied with the error code to raise. */
 export type RuleResult = { allowed: true } | { allowed: false; code: AccessControlErrorCode }

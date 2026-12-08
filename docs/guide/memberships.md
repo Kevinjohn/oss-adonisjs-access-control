@@ -75,8 +75,9 @@ refusal for every actor-authorised operation.
   (`ALREADY_MEMBER`).
 - `changeRole` and `setStatus` skip the write and the change callback when nothing changes.
 - `transferOwnership` requires the owner role to be configured, the actor to be the active owner
-  and the target to be a different active member with a configured role. The old owner is demoted to the
-  highest non-owner role in the same transaction.
+  and the target to be a different active member with a configured role. The old owner is demoted to
+  `ownerDemotedTo` (by default the role on the highest rank below the owner) in the same
+  transaction.
 
 ## Authenticated self-service
 

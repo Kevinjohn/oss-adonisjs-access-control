@@ -36,12 +36,17 @@ router
         membership: accessControl.buildClientMembership(membership),
         canWrite: await bouncer.allows('project:write'),
         canArchive: await bouncer.allows('project:archive'),
+        canManageBilling: await bouncer.allows('billing:manage'),
         canViewDashboard: await bouncer.allows('viewDashboard'),
       }
     })
     router.post('/teams/:scopeId/archive', async ({ bouncer }) => {
       await bouncer.authorize('project:archive')
       return { archived: true }
+    })
+    router.post('/teams/:scopeId/billing', async ({ bouncer }) => {
+      await bouncer.authorize('billing:manage')
+      return { billed: true }
     })
   })
   .use([kitAccount.handle.bind(kitAccount), middleware.scope()])

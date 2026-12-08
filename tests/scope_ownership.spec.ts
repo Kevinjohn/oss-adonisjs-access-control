@@ -141,3 +141,110 @@ test('manager self-management leaves an unchanged role and status alone', async 
     await f.cleanup()
   }
 })
+
+test.group('scope ownership: ownerDemotedTo (#265)', () => {
+  const peerGrants = {
+    project: { read: 'viewer', write: { only: ['editor', 'admin', 'owner'] } },
+    members: {
+      list: { only: ['admin', 'auditor', 'owner'] },
+      manage: { only: ['admin', 'owner'] },
+    },
+    invitations: { manage: { only: ['admin', 'owner'] } },
+  } as const
+
+  for (const [label, options, demotedTo] of [
+    ['an explicit role among peers below the owner', { ownerDemotedTo: 'auditor' }, 'auditor'],
+    [
+      'the only role below the owner by default',
+      { roles: { viewer: 0, editor: 1, auditor: 1, admin: 2, owner: 3 } },
+      'admin',
+    ],
+    [
+      'an explicit lower role in a tuple config',
+      { roles: undefined, permissions: undefined, ownerDemotedTo: 'viewer' },
+      'viewer',
+    ],
+  ] as const) {
+    test(`transferOwnership demotes the previous owner to ${label}`, async ({ assert }) => {
+      const f = await membershipFixture({
+        roles: { viewer: 0, editor: 1, admin: 2, auditor: 2, owner: 3 },
+        permissions: peerGrants,
+        ...options,
+      })
+      try {
+        const scopeId = await f.createScope()
+        const [ownerId, editorId] = await Promise.all([f.createUser(), f.createUser()])
+        await f.memberships.createFirstMember({ scopeId, userId: ownerId })
+        await f.memberships.add({
+          actor: { id: ownerId },
+          scopeId,
+          userId: editorId,
+          role: 'editor',
+        })
+        f.changes.length = 0
+        await f.memberships.transferOwnership({
+          actor: { id: ownerId },
+          scopeId,
+          toUserId: editorId,
+        })
+        assert.equal((await f.memberships.find(scopeId, ownerId))!.role, demotedTo)
+        assert.equal((await f.memberships.find(scopeId, editorId))!.role, 'owner')
+        assert.deepEqual(f.changes, [
+          {
+            type: 'membership.ownership_transferred',
+            scopeId,
+            fromUserId: ownerId,
+            toUserId: editorId,
+            demotedTo: demotedTo as never,
+          },
+        ])
+      } finally {
+        await f.cleanup()
+      }
+    })
+  }
+})
+
+test('a historical role under a tiered map is managed by the owner only (#265)', async ({
+  assert,
+}) => {
+  const f = await membershipFixture({
+    roles: { viewer: 0, editor: 1, billing: 1, admin: 2, owner: 3 },
+    permissions: {
+      members: { list: 'admin', manage: { only: ['billing', 'admin', 'owner'] } },
+      invitations: { manage: 'admin' },
+    },
+  })
+  try {
+    const scopeId = await f.createScope()
+    const [ownerId, adminId, billingId, retiredId] = await Promise.all([
+      f.createUser(),
+      f.createUser(),
+      f.createUser(),
+      f.createUser(),
+    ])
+    await f.memberships.createFirstMember({ scopeId, userId: ownerId })
+    for (const [userId, role] of [
+      [adminId, 'admin'],
+      [billingId, 'billing'],
+      [retiredId, 'editor'],
+    ] as const)
+      await f.memberships.add({ actor: { id: ownerId }, scopeId, userId, role })
+    await f.db
+      .from(f.names.memberships)
+      .where({ scope_id: scopeId, user_id: retiredId })
+      .update({ role: 'retired' })
+    const migrate = (actorId: number | string) =>
+      f.memberships.changeRole({
+        actor: { id: actorId },
+        scopeId,
+        userId: retiredId,
+        role: 'viewer',
+      })
+    assert.equal(await codeOf(migrate(adminId)), 'E_ACCESS_CONTROL_UNKNOWN_ROLE')
+    assert.equal(await codeOf(migrate(billingId)), 'E_ACCESS_CONTROL_UNKNOWN_ROLE')
+    assert.deepInclude(await migrate(ownerId), { role: 'viewer' })
+  } finally {
+    await f.cleanup()
+  }
+})

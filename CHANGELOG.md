@@ -2,6 +2,25 @@
 
 ## Unreleased
 
+- `roles` may be a map from role name to tier, such as
+  `{ viewer: 0, billing: 1, editor: 1, admin: 2, owner: 3 }`. Roles on one tier are peers: they
+  share a rank for managing and assigning members. Tuple configurations behave as before.
+- A permission value may be `{ only: [...] }`, such as `manage: { only: ['billing', 'owner'] }`,
+  which grants the key to exactly those roles, whatever their rank. A bare array is refused, so
+  it cannot be mistaken for a role name. A role name still grants its
+  rank and every higher one; on a tier shared by peers, boot refuses it as ambiguous.
+- `ownerDemotedTo` sets the role a previous owner takes in `transferOwnership`. It defaults to the
+  role on the highest rank below the owner, and is required when several roles share that rank.
+- `ownerRole` must be the only role on the highest rank and must hold `members:list`,
+  `members:manage` and `invitations:manage`. A tuple whose grants name roles always meets both.
+- The instance exposes `roles` (lowest rank first, for a map too), `roleRanks` and the resolved
+  `ownerDemotedTo`; `rank(role)` returns the tier. `config` keeps `roles` and `ownerDemotedTo` as
+  given, so a configuration rebuilt from a spread of `config` keeps its tiers.
+- An instance typed with its own roles is assignable to a bare `AccessControl`, so it can be
+  passed to the doctor and other functions that take any configuration.
+- The exported `RoleInput`, `RoleNameOf`, `RoleListOf` and `PermissionGrant` types describe the
+  new shapes.
+
 ## 0.10.2 - 2026-12-07
 
 - Require Account Kit `0.17.2` exactly. Integration tests use Account Admission `0.10.2` with

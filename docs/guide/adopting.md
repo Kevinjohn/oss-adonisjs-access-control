@@ -13,7 +13,7 @@ node ace configure @kevinjohn/adonisjs-access-control --scope-table=teams --memb
 ```
 
 Map your role names onto `roles` in `config/access_control.ts`, lowest first. A role the old
-table uses that is missing from the tuple makes its members unknown after the switch; add it or
+table uses that is missing from `roles` makes its members unknown after the switch; add it or
 map it in the copy below.
 
 ## 2. Copy the rows

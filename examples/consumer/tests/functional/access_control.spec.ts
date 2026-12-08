@@ -18,6 +18,8 @@ test.group('Scoped routes with the package middleware and Bouncer abilities', (g
   let scopeId: number
   let owner: User
   let editor: User
+  let billing: User
+  let admin: User
   let suspended: User
   let outsider: User
 
@@ -27,9 +29,11 @@ test.group('Scoped routes with the package middleware and Bouncer abilities', (g
       .returning('id')
       .insert({ name: 'Team', created_at: new Date() })
     scopeId = Number(typeof team === 'object' ? team.id : team)
-    ;[owner, editor, suspended, outsider] = await Promise.all([
+    ;[owner, editor, billing, admin, suspended, outsider] = await Promise.all([
       createUser('owner@example.com'),
       createUser('editor@example.com'),
+      createUser('billing@example.com'),
+      createUser('admin@example.com'),
       createUser('suspended@example.com'),
       createUser('outsider@example.com'),
     ])
@@ -40,6 +44,16 @@ test.group('Scoped routes with the package middleware and Bouncer abilities', (g
       userId: editor.id,
       role: 'editor',
     })
+    for (const [user, role] of [
+      [billing, 'billing'],
+      [admin, 'admin'],
+    ] as const)
+      await accessControl.memberships.add({
+        actor: { id: owner.id },
+        scopeId,
+        userId: user.id,
+        role,
+      })
     await accessControl.memberships.add({
       actor: { id: owner.id },
       scopeId,
@@ -66,8 +80,34 @@ test.group('Scoped routes with the package middleware and Bouncer abilities', (g
       },
       canWrite: true,
       canArchive: false,
+      canManageBilling: false,
       canViewDashboard: true,
     })
+  })
+
+  test('tiers and only grants hold through the installed app: a peer and a higher role are refused', async ({
+    client,
+  }) => {
+    // billing shares editor's tier but is not in project:write's `only` list.
+    const peer = await signedIn(client.get(`/teams/${scopeId}/project`), billing)
+    peer.assertStatus(200)
+    peer.assertBodyContains({
+      membership: { role: 'billing', permissions: ['project:read', 'billing:manage'] },
+      canWrite: false,
+      canManageBilling: true,
+    })
+    // admin outranks billing but is not in billing:manage's `only` list.
+    const higher = await signedIn(client.get(`/teams/${scopeId}/project`), admin)
+    higher.assertBodyContains({
+      membership: { role: 'admin' },
+      canWrite: true,
+      canManageBilling: false,
+    })
+    const refused = await signedIn(client.post(`/teams/${scopeId}/billing`), admin)
+    refused.assertStatus(403)
+    const allowed = await signedIn(client.post(`/teams/${scopeId}/billing`), billing)
+    allowed.assertStatus(200)
+    allowed.assertBodyContains({ billed: true })
   })
 
   test('the kit middleware refuses a guest and a stale session before the scope middleware', async ({
