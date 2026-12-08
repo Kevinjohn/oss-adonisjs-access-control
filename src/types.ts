@@ -223,7 +223,7 @@ export type ResolvedAccessControlConfig<
     readonly permissions: {
       readonly [Resource in keyof P]: {
         readonly [Operation in keyof P[Resource]]: P[Resource][Operation] extends {
-          only: infer Only
+          only: infer Only extends readonly [string, ...string[]]
         }
           ? { readonly only: Readonly<Only> }
           : P[Resource][Operation]

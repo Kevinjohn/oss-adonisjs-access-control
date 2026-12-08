@@ -5,10 +5,10 @@ import type { ClientMembershipSummary, Membership } from './types.ts'
 
 /** The role and its permissions for an active membership with a configured role. */
 export function buildClientMembershipSummary(
-  access: Pick<AccessControl<any, any>, 'assignableRoles' | 'permissionsFor' | 'roles'>,
+  access: Pick<AccessControl, 'assignableRoles' | 'permissionsFor' | 'roles'>,
   membership: Membership | null | undefined
 ): ClientMembershipSummary | null {
-  const state = classifyMembership(access.roles as readonly string[], membership)
+  const state = classifyMembership(access.roles, membership)
   if (state.kind !== 'active') return null
   const { scopeId, role } = state.membership
   return {

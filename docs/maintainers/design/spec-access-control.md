@@ -331,7 +331,8 @@ export type RoleInput = readonly [string, ...string[]] | Readonly<Record<string,
 export type RoleNameOf<R extends RoleInput> = R extends readonly string[]
   ? R[number]
   : keyof R & string
-export type PermissionGrant<Role extends string> = Role | readonly [Role, ...Role[]]
+export type PermissionGrant<Role extends string> =
+  Role | { readonly only: readonly [Role, ...Role[]] }
 
 export function defineAccessControl<
   const R extends RoleInput,
