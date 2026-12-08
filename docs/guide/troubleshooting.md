@@ -37,7 +37,7 @@ raise `E_ACCESS_CONTROL_INVALID_CONFIG` at read time.
 | `permission ... lists ... twice`                                | Name each role once in the key's `only` list.                                      |
 | `reserved key ... is missing`                                   | Declare `members:list`, `members:manage` and `invitations:manage`.                 |
 | `ownerRole needs at least two roles` or `must be the last role` | Put the owner role last and alone on the highest rank, after another role.         |
-| `ownerRole ... must hold the reserved key ...`                  | Add the owner role to that key's list.                                             |
+| `ownerRole ... must hold the reserved key ...`                  | Add the owner role to that key's `{ only: [...] }` list.                           |
 | `ownerDemotedTo is required` or `ownerDemotedTo ...`            | Set `ownerDemotedTo` to a non-owner role; it needs `ownerRole`.                    |
 | `... is not a plain SQL identifier`                             | Use a plain table name for `users.table`, `scope.table` and `membershipsTable`.    |
 | `... must be integer, string or uuid`                           | Set `users.keyType` and `scope.keyType` to match the primary keys of those tables. |

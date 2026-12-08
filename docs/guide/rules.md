@@ -20,7 +20,7 @@ if (!decision.allowed) {
 - `rank(role)`: the position of the role in a `roles` tuple, or its tier in a `roles` map; -1
   when the role is unknown. Peers on one tier share a rank.
 - `can(role, key)`: the key exists and grants the role, either because the role ranks at or above
-  the role the key names or because the key's list names the role.
+  the role the key names or because the key's `only` grant names the role.
 - `permissionsFor(role)`: every key the role satisfies.
 - `assignableRoles(actorRole)`: empty unless the actor has `members:manage`; otherwise every role
   of equal or lower rank, excluding the owner role.

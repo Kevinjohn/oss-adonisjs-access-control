@@ -404,8 +404,9 @@ export type PermissionKeyOf<P> = {
 
 1. `roles` is neither a non-empty tuple nor a non-empty plain map, has duplicates, has a role name that
    fails the pattern, or a map tier that is not a non-negative safe integer.
-2. A permission value is not in `roles`; a list is empty, repeats a role or names an unknown one;
-   or a role-name value names a role that shares its tier with another role.
+2. A permission value is not in `roles`; is a bare array, or an object other than `{ only: [...] }`;
+   its `only` list is empty, repeats a role or names an unknown one; or a role-name value names a
+   role that shares its tier with another role.
 3. A resource or action name fails the pattern.
 4. `members.list`, `members.manage` or `invitations.manage` is missing.
 5. `ownerRole` is set and either is not the last role, shares the highest rank, does not hold
