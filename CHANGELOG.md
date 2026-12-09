@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+## 0.10.3 - 2026-12-09
+
+- Require Account Kit `0.17.3` exactly. Upgrade the packages together.
 - `roles` may be a map from role name to tier, such as
   `{ viewer: 0, billing: 1, editor: 1, admin: 2, owner: 3 }`. Roles on one tier are peers: they
   share a rank for managing and assigning members. Tuple configurations behave as before.
