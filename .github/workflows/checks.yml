@@ -97,6 +97,13 @@ jobs:
         if: ${{ matrix.database == 'better-sqlite3' }}
         run: pnpm typecheck
       - run: pnpm test
+      - name: Upload coverage to Codecov
+        if: ${{ matrix.database == 'better-sqlite3' }}
+        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+        with:
+          files: coverage/lcov.info
+          disable_search: true
+          fail_ci_if_error: false
       - name: Build
         if: ${{ matrix.database == 'better-sqlite3' }}
         run: pnpm build
