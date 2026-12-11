@@ -42,6 +42,7 @@ Scope: package behaviour; the runner commits when `input.trx` is omitted; otherw
 ```mermaid
 flowchart TD
     A["MembershipService.setStatus"] --> B["normalize keys and validate status; reuse or open trx; resolve stored keys and lock users then scope"]
+    B -->|Invalid key or status| I0["Throw INVALID_INPUT"]
     B -->|Scope missing| X0["Throw FORBIDDEN"]
     B --> C["require known active manager"]
     C -->|Manager check fails| X["Throw FORBIDDEN or UNKNOWN_ROLE"]
@@ -54,7 +55,7 @@ flowchart TD
     D -->|No| E
     D -->|Yes| F{"Status changed?"}
     F -->|No| H
-    F -->|Yes| I["Update and emit membership.status_changed"]
+    F -->|Yes| I["Update, await membership.status_changed hook and return updated membership"]
     H --> G["Runner commits if trx omitted; otherwise caller owns commit"]
     I --> G
     G --> J["After commit, scope middleware requires active status on later requests"]

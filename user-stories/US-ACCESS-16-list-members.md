@@ -11,7 +11,7 @@ As a scope member, I want to review a paginated scope member list so that scope 
 
 ## Acceptance criteria
 
-- `actor: { id }` and `scopeId` are required; `cursor`, `limit` and `trx` are optional. Omit `cursor` for the first page. Results contain `items` and `nextCursor`, null on the last page, ordered by `created_at` then `id`.
+- `actor: { id }` and `scopeId` are required; `cursor`, `limit` and `trx` are optional. Omit `cursor` for the first page. Results contain `items` and `nextCursor`, null on the last page, ordered by creation instant then `id`. SQLite normalizes stored `created_at` values for comparison and builds the cursor from the same compared instant. The page can contain active and suspended members.
 - `limit` defaults to 25 and must be from 1 to 100.
 - Missing scope, missing or suspended actor membership, and missing `members:list` permission all return `E_ACCESS_CONTROL_FORBIDDEN` (403). The same response conceals whether the scope exists. `members:list` is sufficient even when the actor lacks `members:manage`.
 - The package uses one transaction for actor and scope locking, permission and the page query. Supply `trx` from Account Kit’s `TransactionManager.run` or an Account Kit hook. When omitted, the package opens and completes its own transaction through the manager.
@@ -44,7 +44,11 @@ flowchart TD
     E -->|Scope missing| Y["E_ACCESS_CONTROL_FORBIDDEN"]
     E -->|Scope exists| F["Read actor membership; require active and members:list"]
     F -->|Denied| Y
-    F -->|Allowed| G["Apply cursor predicates; query by created_at and id with limit + 1"]
+    F -->|Allowed| Q{"SQLite?"}
+    Q -->|Yes| S["Use sqliteCreatedAtInstant for sorting, comparison and cursor timestamp"]
+    Q -->|No| T["Use stored created_at and runner timestamp conversion"]
+    S --> G["Apply cursor predicates and query by creation instant and id with limit + 1"]
+    T --> G
     G --> H["Build items and nextCursor; commit if package owns trx"]
     H --> I["Return page to caller"]
 ```

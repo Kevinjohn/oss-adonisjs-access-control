@@ -50,7 +50,8 @@ flowchart TD
     S -->|No row updated| N
     S -->|One row updated| F["Read updated invitation and commit"]
     F --> G["Kit attempts provision and lifecycle follow-up"]
+    G -->|Completes| J["Return rotated invitation"]
     G -->|Follow-up fails| H["Error propagates; rotation remains committed"]
 ```
 
-**Code references:** [admission options](../src/account_kit_types.ts), [manageInvitation and invite callbacks](../src/account_kit_callbacks.ts), [invitation rules](../docs/guide/account-kit.md), [Account Kit resend](https://github.com/Kevinjohn/oss-adonisjs-account-kit/blob/bb9864169f417e6fb35066b3293470741024aa37/src/invitation_management.ts).
+**Code references:** [admission options](../src/account_kit_types.ts), [manageInvitation and invite callbacks](../src/account_kit_callbacks.ts), [invitation rules](../docs/guide/account-kit.md), [Account Kit resend](https://github.com/Kevinjohn/oss-adonisjs-account-kit/blob/1057020503e4035a7d70e6318c05027206b6a120/src/invitation_management.ts).

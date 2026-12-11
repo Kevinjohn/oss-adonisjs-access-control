@@ -12,7 +12,7 @@ As an application operator or trusted scope-creation callback, I want to bootstr
 ## Acceptance criteria
 
 - The user and scope must exist. Scope must have no existing memberships; occupied scopes refuse with `E_ACCESS_CONTROL_SCOPE_NOT_EMPTY`. Lock or storage failures propagate rather than becoming an occupied-scope refusal.
-- With `ownerRole`, first member must take that role; without it, host must supply a role with `members:manage`.
+- Call `memberships.createFirstMember({ scopeId, userId, role?, trx? })`. With `ownerRole`, omit `role` or supply exactly that owner role. Without it, supply a role holding `members:manage`. A missing scope raises `E_ACCESS_CONTROL_SCOPE_NOT_FOUND`.
 - Method inserts membership and emits `membership.first_member` inside `#run(input.trx)`: when `trx` is omitted, the configured runner owns transaction commit/rollback; when supplied, it reuses the caller transaction. Host derives IDs from trusted context.
 
 ## User flow
@@ -32,13 +32,14 @@ Scope: package behaviour and host callback boundary; the application owns scope 
 ```mermaid
 flowchart TD
     A["MembershipService.createFirstMember(input)"] --> B["normalize keys; validate role from ownerRole or supplied manager role"]
-    B --> X["Invalid input: refuse before locking"]
+    B -->|Invalid input| X["Invalid input: refuse before locking"]
     B --> C["reuse input.trx or open runner transaction; resolve stored keys; lock user then scope"]
+    C -->|Scope missing| S["Throw SCOPE_NOT_FOUND"]
     C --> D{"Scope empty?"}
     D -->|No| E["throw SCOPE_NOT_EMPTY error"]
     D -->|Yes| U{"User exists?"}
     U -->|No| V["throw USER_NOT_FOUND"]
-    U -->|Yes| F["insert membership and emit first_member; storage failures propagate"]
+    U -->|Yes| F["Insert active membership, await membership.first_member hook and return membership"]
     F --> G["runner commits if trx omitted; otherwise caller commits"]
 ```
 

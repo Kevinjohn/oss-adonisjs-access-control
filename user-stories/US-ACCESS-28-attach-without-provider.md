@@ -18,7 +18,7 @@ As an application operator, I want to attach the database and transaction runner
 
 - The first `attach` returns the same `AccessControl` instance with `memberships` available. A repeated attachment throws `RuntimeException` and preserves the existing service.
 - Reading `memberships` before any attach throws `RuntimeException` with a message that names `attach(db, runner)`.
-- The provider attaches `lucid.db` and Account Kit’s runner when it resolves the configured service.
+- The runner supplies `transaction`, `lockRow`, `sqlTimestamp` and `readTimestamp`. Its `source` label is deprecated and does not select routing. The provider attaches `lucid.db` and Account Kit’s runner when it resolves the configured service. Provider shutdown releases its own attachment; manual attachment has no public detach method.
 
 ## User flow
 

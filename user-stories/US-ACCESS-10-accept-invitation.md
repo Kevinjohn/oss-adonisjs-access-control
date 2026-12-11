@@ -42,7 +42,7 @@ flowchart TD
     I -->|Callback throws| X["Transaction rolls back: no new account or membership, and the invitation link stays pending"]
     X -->|Direct token acceptance| R["Resolve the callback failure and retry the same invitation link"]
     X -->|Matched invitation flow| S["The new social account or the current activation or reset step is rolled back"]
-    R --> B
+    R --> A
 ```
 
 ## Code flow
@@ -52,9 +52,9 @@ Scope: package behaviour, entered from Account Kit acceptance and matched-invita
 ```mermaid
 flowchart TD
     P["Optional Kit invitations.inspect reads valid token and returns email and role or null"] -.-> K1
-    K1["Kit invitations.accept: validate password, token and email, create account, consume matching invitations and confirm email"] -->|Accepted| A
+    K1["Kit invitations.accept: validate password and token shape; in transaction check recipient, create account, consume matching invitations and confirm email"] -->|Accepted| A
     K1 -->|Validation or earlier transaction step fails| K3["Kit refuses acceptance before the integration callback"]
-    K3 -->|Recipient already registered or email uniqueness collision| R["inspectInvitation: live token returns EMAIL_ALREADY_REGISTERED; consumed or expired token returns INVALID_TOKEN"]
+    K3 -->|Recipient already registered or email uniqueness collision| R["Kit re-inspects token after rollback and throws EMAIL_ALREADY_REGISTERED if live, INVALID_TOKEN otherwise"]
     K2["Kit matchInvitation: social sign-up, activation, confirming reset"] --> M{"Invitations enabled and pending matches?"}
     M -->|No| L["Kit continues without calling the hook"]
     M -->|Yes| P2["matchInvitation consumes matching unexpired rows and reloads user"]
@@ -78,4 +78,4 @@ flowchart TD
     J -->|No| Z["Matching caller owns commit and follow-ups"]
 ```
 
-**Code references:** [acceptance callback](../src/account_kit_callbacks.ts), [trusted method](../src/memberships.ts), [scope lock](../src/locks.ts), [Kit acceptance and inspection](https://github.com/Kevinjohn/oss-adonisjs-account-kit/blob/bb9864169f417e6fb35066b3293470741024aa37/src/invitations.ts), [Kit invitation matching](https://github.com/Kevinjohn/oss-adonisjs-account-kit/blob/bb9864169f417e6fb35066b3293470741024aa37/src/invitation_match.ts), [activation](https://github.com/Kevinjohn/oss-adonisjs-account-kit/blob/bb9864169f417e6fb35066b3293470741024aa37/src/activation_claim.ts), [password reset](https://github.com/Kevinjohn/oss-adonisjs-account-kit/blob/bb9864169f417e6fb35066b3293470741024aa37/src/password_reset.ts), [social account creation](https://github.com/Kevinjohn/oss-adonisjs-account-kit/blob/bb9864169f417e6fb35066b3293470741024aa37/src/social_account_creation.ts).
+**Code references:** [acceptance callback](../src/account_kit_callbacks.ts), [trusted method](../src/memberships.ts), [scope lock](../src/locks.ts), [Kit acceptance and inspection](https://github.com/Kevinjohn/oss-adonisjs-account-kit/blob/1057020503e4035a7d70e6318c05027206b6a120/src/invitations.ts), [Kit invitation matching](https://github.com/Kevinjohn/oss-adonisjs-account-kit/blob/1057020503e4035a7d70e6318c05027206b6a120/src/invitation_match.ts), [activation](https://github.com/Kevinjohn/oss-adonisjs-account-kit/blob/1057020503e4035a7d70e6318c05027206b6a120/src/activation_claim.ts), [password reset](https://github.com/Kevinjohn/oss-adonisjs-account-kit/blob/1057020503e4035a7d70e6318c05027206b6a120/src/password_reset.ts), [social account creation](https://github.com/Kevinjohn/oss-adonisjs-account-kit/blob/1057020503e4035a7d70e6318c05027206b6a120/src/social_account_creation.ts).

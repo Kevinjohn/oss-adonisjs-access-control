@@ -4,7 +4,7 @@ As an application lifecycle integration, I want to grant a membership after appl
 
 **Status:** Current
 **Access:** Trusted callback only; host must authorize the change and keep provided Kit/application transaction. Never expose actorless methods to raw request input.
-**Entry:** Application admission/eligibility callback calls `memberships.grant` in the application transaction.
+**Entry:** Trusted application code calls `memberships.grant({ scopeId, userId, role, trx })` after its own admission or eligibility check.
 **Documentation:** [memberships.md](../docs/guide/memberships.md)
 **Source:** [src/memberships.ts](../src/memberships.ts)
 **Coverage:** [`tests/memberships_trusted.spec.ts`](../tests/memberships_trusted.spec.ts)
@@ -12,7 +12,7 @@ As an application lifecycle integration, I want to grant a membership after appl
 ## Acceptance criteria
 
 - `grant` creates a non-owner membership only after the application has independently authorized it; it requires the Kit runner transaction and refuses a missing user, missing scope, duplicate membership, or an empty scope when owner rules are enabled.
-- The method has no actor authorization of its own. Host keeps it behind its admission/eligibility policy and passes the existing Kit transaction.
+- The method has no actor authorization of its own. Host keeps it behind its admission/eligibility policy and passes the existing Kit transaction. The result is the new active membership. The hook runs inside that transaction.
 
 ## User flow
 
@@ -34,7 +34,7 @@ flowchart TD
     B --> C["check user exists, not already member, and owner-enabled scope is not empty"]
     C --> D{"All checks pass?"}
     D -->|No| E["throw domain error"]
-    D -->|Yes| F["insert active membership and emit granted event"]
+    D -->|Yes| F["Insert active membership, await membership.granted hook and return membership"]
     F --> G["caller commits surrounding transaction"]
 ```
 

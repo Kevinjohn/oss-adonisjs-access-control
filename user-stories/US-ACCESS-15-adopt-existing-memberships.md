@@ -12,8 +12,8 @@ As an application operator, I want to adopt existing membership data so that acc
 ## Acceptance criteria
 
 - Existing table shape and key types are compared with configured membership schema before cutover.
-- The application moves data, reconciles counts, keys and roles, and runs the [installation diagnostics](US-ACCESS-22-diagnose-installation.md) before switching reads and writes to the package service.
-- The package does not silently infer or migrate arbitrary app-owned team/domain rules.
+- The application copies into a separate configured table in an app-owned migration after the released table migration. It reconciles counts, keys and roles, and runs the [installation diagnostics](US-ACCESS-22-diagnose-installation.md) before switching reads and writes to the package service.
+- The host keeps the original table until reads and writes have moved. If the destination has received new writes after cutover, the host reconciles them before any rollback that deletes destination rows.
 
 ## User flow
 
@@ -33,12 +33,12 @@ Scope: package configuration/schema publication and doctor diagnostics surround 
 
 ```mermaid
 flowchart TD
-    A["configureWith publishes a separate membership-table migration"] --> B["Host writes a later application migration mapping existing rows"]
+    A["Configure publishes the released membership-table migration"] --> B["Host writes a later application migration mapping existing rows"]
     B --> C["Host runs node ace migration:run"]
     C --> H["Host reconciles copied counts, keys and role mappings against old table"]
     H --> I{"Host copy reconciliation clean?"}
     I -->|No| F["Host corrects migration/data before cutover"]
-    I -->|Yes| D["AccessControlDoctor.run checks schema, rows and the declared Account Kit version"]
+    I -->|Yes| D["AccessControlDoctor.run checks new schema, rows and the declared Account Kit version"]
     D -->|Findings or unable to run| J["Host resolves diagnostic findings or startup/check errors"]
     D -->|Clean report| G["Host routes through scope/abilities and stops old-table writes"]
 ```

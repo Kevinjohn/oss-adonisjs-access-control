@@ -37,15 +37,15 @@ Scope: package behaviour; the runner commits when `input.trx` is omitted; suppli
 ```mermaid
 flowchart TD
     A["MembershipService.add"] --> B["normalize keys; enter transaction; lock users then scope row (missing scope: FORBIDDEN)"]
-    B --> C["load and require actor membership"]
-    C --> S{"Actor is target?"}
-    S -->|Yes| F["throw domain error"]
+    B --> C["load and require active actor with configured role and members:manage"]
+    C --> S{"Actor already is the target?"}
+    S -->|Yes| X["Throw ALREADY_MEMBER"]
     S -->|No| D{"decideAssignment allows proposed role as target and next role?"}
-    D -->|No| F
+    D -->|No| F["Throw rule or membership error"]
     D -->|Yes| E{"User exists and no membership?"}
     E -->|No| F
-    E -->|Yes| G["insert membership and emit membership.added"]
-    G --> H["runner commits if trx omitted; otherwise caller owns commit"]
+    E -->|Yes| G["insert active membership and await membership.added hook"]
+    G --> H["Return membership; runner commits if trx omitted"]
 ```
 
 **Code references:** [add operation](../src/memberships.ts), [rules](../src/rules.ts)

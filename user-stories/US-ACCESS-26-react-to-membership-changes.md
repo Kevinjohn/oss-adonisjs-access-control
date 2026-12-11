@@ -40,10 +40,11 @@ Scope: package notification point and the host-supplied awaited callback; what t
 flowchart TD
     A["MembershipService write method"] --> B["Lock and validate the operation"]
     B -->|Unchanged role or status| N["Return existing membership without writing or calling the hook"]
+    B -->|Refused| X["Propagate refusal without calling the hook"]
     B -->|Changes membership| W["Write membership rows"]
     W --> C["#notifyMembershipChanged(change, trx)"]
     C --> D["config.onMembershipChanged?.(change, trx)"]
-    D --> E{"Hook throws?"}
+    D --> E{"Configured hook throws?"}
     E -->|Yes| F["error propagates; runner rolls back if trx was omitted, otherwise the caller owns rollback"]
     E -->|No| G["write returns; runner commits if trx was omitted"]
 ```
