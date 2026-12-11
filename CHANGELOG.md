@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.10.4 - 2026-12-11
+
+- Require Account Kit 0.17.4 exactly. Upgrade the packages together. Compatibility tests use
+  Account Admission 0.10.4.
 - Fix the API reference link on the documentation homepage.
 
 ## 0.10.3 - 2026-12-09
