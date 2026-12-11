@@ -1,12 +1,12 @@
 # Setup
 
-Access Control needs an AdonisJS 7 application with Bouncer 4 and Account Kit 0.17.3 (the release
+Access Control needs an AdonisJS 7 application with Bouncer 4 and Account Kit 0.17.4 (the release
 with the `./transaction` export, scoped invitations and `ctx.auth.user` after its middleware), a
 users table and a table for the scope your members belong to (teams, organisations, workspaces). Install the release tarball, then let `configure` write the
 files.
 
 ```sh
-pnpm add https://github.com/Kevinjohn/oss-adonisjs-access-control/releases/download/v0.10.3/kevinjohn-adonisjs-access-control-0.10.3.tgz
+pnpm add https://github.com/Kevinjohn/oss-adonisjs-access-control/releases/download/v0.10.4/kevinjohn-adonisjs-access-control-0.10.4.tgz
 node ace configure @kevinjohn/adonisjs-access-control --scope-table=teams
 node ace migration:run
 ```
