@@ -9,7 +9,7 @@ request's membership.
 
 - [Getting started](guide/getting-started.md): install and protect a first scoped route.
 - [Recipes](recipes/index.md): focused examples for common tasks.
-- [API reference](reference/README.md): supported package imports and the generated API pages.
+- [API reference](reference/): supported package imports and the generated API pages.
 - [Errors](reference/errors.md): every error code with its status, message and whether a user can
   reach it.
 - [Troubleshooting](guide/troubleshooting.md): symptoms, causes and fixes.

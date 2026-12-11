@@ -36,6 +36,29 @@ test('every relative Markdown link points at a tracked path', async ({ assert })
   assert.deepEqual(broken, [])
 })
 
+test('site Markdown links avoid source paths that VitePress rewrites', async ({ assert }) => {
+  const config = await readFile(join(repoRoot, 'docs/.vitepress/config.mts'), 'utf8')
+  const rewrites = config.match(/rewrites: \{([^}]*)\}/)?.[1] ?? ''
+  const rewritten = new Set(
+    [...rewrites.matchAll(/'([^']+)':/g)].map(([, source]) => `docs/${source}`)
+  )
+  assert.isAbove(rewritten.size, 0)
+
+  const broken: string[] = []
+  for (const document of trackedMarkdown(['docs/**/*.md'])) {
+    if (document.startsWith('docs/maintainers/')) continue
+    const source = await readFile(join(repoRoot, document), 'utf8')
+    const text = source.replace(/```[\s\S]*?```/g, '')
+    for (const [, target] of text.matchAll(/\]\(([^)\s]+)\)/g)) {
+      if (/^(?:[a-z][a-z\d+.-]*:|#)/i.test(target)) continue
+      const path = decodeURIComponent(target.split('#')[0])
+      const linked = posix.normalize(posix.join(posix.dirname(document), path))
+      if (rewritten.has(linked)) broken.push(`${document}: ${target}`)
+    }
+  }
+  assert.deepEqual(broken, [])
+})
+
 test('every link to this repository on main points at a tracked path', async ({ assert }) => {
   const listed = spawnSync('git', ['ls-files', '-z'], { cwd: repoRoot, encoding: 'utf8' })
   if (listed.status !== 0) throw new Error(listed.stderr)
