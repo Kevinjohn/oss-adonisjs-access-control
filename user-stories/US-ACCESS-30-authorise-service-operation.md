@@ -11,9 +11,9 @@ As a host developer, I want to require a scoped permission inside my transaction
 
 ## Acceptance criteria
 
-- An active member whose configured role meets the permission threshold is returned to the caller.
-- An absent or suspended membership, unknown role, unknown permission or insufficient rank raises E_ACCESS_CONTROL_FORBIDDEN. The service requires a caller transaction and does not lock the row.
-- A missing transaction raises AdonisJS's `InvalidArgumentsException`. A malformed key raises `E_ACCESS_CONTROL_INVALID_INPUT`. Invalid stored status or timestamps raise `E_ACCESS_CONTROL_INVALID_CONFIG`.
+- An active member whose configured role holds the permission is returned to the caller.
+- An absent or suspended membership, unknown role, unknown permission or a role without the grant raises E_ACCESS_CONTROL_FORBIDDEN. The service requires a caller transaction and does not lock the row.
+- A missing transaction raises AdonisJS's `InvalidArgumentsException`. A malformed key raises `E_ACCESS_CONTROL_INVALID_INPUT`. An unreadable role value, invalid stored status or invalid timestamp raise `E_ACCESS_CONTROL_INVALID_CONFIG`.
 - The host still owns record-level policy and any subsequent write.
 
 ## User flow
@@ -30,12 +30,12 @@ flowchart TD
 
 ```mermaid
 flowchart TD
-    A["Require transaction"] --> B["Read membership through find in transaction without locking"]
+    A["MembershipService.authorize requires a transaction"] --> B["Read membership through find in transaction without locking"]
     A --> X["Missing trx: InvalidArgumentsException"]
     B --> Y["Invalid key or stored data: validation error propagates"]
-    B --> C{"Active and role satisfies permission?"}
+    B --> C{"classifyMembership returns active and can grants the key?"}
     C -->|Yes| D["Return membership"]
     C -->|No| E["Raise forbidden"]
 ```
 
-**Code references:** [authorize](../src/memberships.ts), [permission threshold](../src/rules.ts).
+**Code references:** [authorize](../src/memberships.ts), [permission rules](../src/rules.ts).

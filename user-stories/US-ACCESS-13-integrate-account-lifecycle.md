@@ -15,7 +15,7 @@ As an application integrator, I want to export membership data with account reco
 - Exporting a stored row with an invalid status or a missing or unreadable required timestamp raises `E_ACCESS_CONTROL_INVALID_CONFIG` (500). The host receives the failure before the export completes. See [storage and export tests](../tests/membership_storage.spec.ts).
 
 - Account export includes `application.memberships` with `scopeId`, `role`, `status`, `createdAt` and `updatedAt`. Both timestamps are ISO strings in UTC.
-- Access Control reads memberships through the supplied transaction without changing them. The host wires the surrounding export route and response. The direct service returns the complete document. If Account Kit detects a fault after commit, it throws `E_ACCOUNT_KIT_POST_COMMIT` carrying `outcome: { kind: 'account_export', document }`.
+- Access Control reads memberships through the supplied transaction without changing them. The host wires the surrounding export route and response. `memberships.exportFor({ userId, trx? })` returns only `{ memberships }`; trusted host code supplies the identity. Account Kit’s `accountData.export` returns the complete document. If Account Kit detects a fault after commit, it throws `E_ACCOUNT_KIT_POST_COMMIT` carrying `outcome: { kind: 'account_export', document }`.
 
 ## User flow
 
@@ -33,12 +33,15 @@ Scope: package behaviour; the host owns team records, page rendering, route plac
 
 ```mermaid
 flowchart TD
-    A0["Kit accountData.export checks feature and throttle, then confirms actor and spends recent proof for a passwordless account in trx"] --> A["Kit calls configured exportAccountData(user, trx)"] --> B["memberships.exportFor({ userId, trx })"]
+    A0["Kit accountData.export checks feature and throttle, then confirms actor and spends recent proof for a passwordless account in trx"] --> A["Kit builds the export and calls configured exportAccountData(user, trx)"] --> B["memberships.exportFor({ userId, trx }) calls listForUser in trx"]
+    S["Trusted host calls memberships.exportFor directly"] --> B
     A0 -->|Refused| R["Kit returns an error"]
-    B --> C["Return memberships with UTC ISO timestamps; Kit copies the application section into the document"]
+    B --> V["Return memberships with UTC ISO timestamps"]
+    V -->|Kit callback| C["Kit copies membership export into application section"]
+    V -->|Direct call| H["Return membership-only export to host"]
     C -->|Commit succeeds| D["Return document"]
     C -->|Fault after commit| F["Throw POST_COMMIT with account_export document outcome"]
     B --> X["Invalid stored status or timestamps: INVALID_CONFIG"]
 ```
 
-**Code references:** [Account Kit actor confirmation](https://github.com/Kevinjohn/oss-adonisjs-account-kit/blob/bb9864169f417e6fb35066b3293470741024aa37/src/actor_confirmation.ts), [callbacks](../src/account_kit_callbacks.ts), [lifecycle methods](../src/memberships.ts), [Account Kit export](https://github.com/Kevinjohn/oss-adonisjs-account-kit/blob/bb9864169f417e6fb35066b3293470741024aa37/src/account_export.ts).
+**Code references:** [Account Kit actor confirmation](https://github.com/Kevinjohn/oss-adonisjs-account-kit/blob/1057020503e4035a7d70e6318c05027206b6a120/src/actor_confirmation.ts), [callbacks](../src/account_kit_callbacks.ts), [lifecycle methods](../src/memberships.ts), [Account Kit export](https://github.com/Kevinjohn/oss-adonisjs-account-kit/blob/1057020503e4035a7d70e6318c05027206b6a120/src/account_export.ts).

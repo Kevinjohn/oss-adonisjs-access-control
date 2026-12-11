@@ -14,7 +14,7 @@ As an application operator, I want to remove memberships and pending invitations
 - The method snapshots current member IDs, locks user rows, deletes the scope's pending Account Kit invitations, locks the scope, and checks the member set did not change.
 - Concurrent membership-set change raises `E_ACCESS_CONTROL_CONFLICT`; host retries the whole deletion transaction.
 - Membership rows and `membership.removed` events with reason `scope_deleted` share the host transaction. Optional actor is recorded in events only, not authorized by this method.
-- The scope's pending Account Kit invitations are deleted in the host transaction, so a scope created later with the same key admits none of the deleted scope's invitees, and an invitee's invitations to other scopes are still accepted. Account Kit sends no `invitation.revoked` notification for them. The deletion is skipped when the kit's invitations table or its `scope` column is not installed. An invitation issued for the scope while it is being deleted, by an operator or by an app-authorised inviter who is not a member, can survive. Until it expires it fails acceptance with `E_ACCESS_CONTROL_SCOPE_NOT_FOUND` ([US-ACCESS-10](US-ACCESS-10-accept-invitation.md)), but a scope created later with the same key honours it. Do not issue such invitations to a scope that is being deleted, and delete any that survive before the key is used again.
+- The invite cleanup deletes Account Kit rows whose stored scope text matches exactly, including expired rows. It leaves invitations to other scopes intact. Account Kit sends no `invitation.revoked` notification for them. The deletion is skipped when the kit's invitations table or its `scope` column is not installed. An invitation issued for the scope while it is being deleted, by an operator or by an app-authorised inviter who is not a member, can survive. Until it expires it fails acceptance with `E_ACCESS_CONTROL_SCOPE_NOT_FOUND` ([US-ACCESS-10](US-ACCESS-10-accept-invitation.md)), but a scope created later with the same key honours it. Do not issue such invitations to a scope that is being deleted, and delete any that survive before the key is used again.
 
 ## User flow
 
@@ -33,11 +33,13 @@ Scope begins at membership cleanup inside the host's scope deletion transaction;
 ```mermaid
 flowchart TD
     A["MembershipService.removeAllForScope requires trx"] --> B["resolve stored keys; snapshot members; lock users; delete scope invitations; lock scope"]
-    B --> C["read member set again"]
+    B -->|Scope missing| X["Throw SCOPE_NOT_FOUND and let host roll back"]
+    B --> C["Read current memberships after taking the scope lock"]
     C --> D{"Same member user IDs?"}
     D -->|No| E["throw CONFLICT"]
     D -->|Yes| F["delete memberships and emit scope_deleted events"]
-    F --> G["host deletes scope row in same trx"]
+    F -->|Completes| G["Host deletes scope row in same trx"]
+    F -->|Hook or storage fails| X2["Host rolls back scope cleanup"]
 ```
 
 **Code references:** [removeAllForScope](../src/memberships.ts), [lock order](../src/locks.ts), [invitation rows](../src/kit_invitations.ts)

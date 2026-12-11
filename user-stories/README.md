@@ -1,6 +1,6 @@
 # User story catalogue
 
-Source baseline is Access Control `eb8da8fea705197836201ce02fa07323420e18f5` (v0.9.1). The Account Kit baseline is v0.17.0 at `bb9864169f417e6fb35066b3293470741024aa37`, the exact peer Access Control requires from v0.10.0. [US-ACCESS-10](US-ACCESS-10-accept-invitation.md) also reflects Access Control `9a0d59ce851aef1c192621db12ef89aa8f089cfb`. The 31 stories cover package actions. Each story records the configuration and host integration its availability depends on.
+Source reviewed: Access Control `0727eaa841ac0042a6017c6a0bf5d436bf0a20c0` (v0.10.3) and its exact Account Kit v0.17.3 peer at `1057020503e4035a7d70e6318c05027206b6a120`. The previous package-wide source pin was `eb8da8fea705197836201ce02fa07323420e18f5` (v0.9.1), with acceptance reviewed separately through `9a0d59ce851aef1c192621db12ef89aa8f089cfb`. The catalogue covers 34 package and operator journeys, including 3 newly documented journeys.
 
 ## Index
 
@@ -37,6 +37,9 @@ Source baseline is Access Control `eb8da8fea705197836201ce02fa07323420e18f5` (v0
 | [US-ACCESS-29](US-ACCESS-29-read-one-membership.md)              | Read one membership                               | Current  |
 | [US-ACCESS-30](US-ACCESS-30-authorise-service-operation.md)      | Authorise a service operation                     | Current  |
 | [US-ACCESS-31](US-ACCESS-31-resolve-provider-service.md)         | Resolve the application service                   | Current  |
+| [US-ACCESS-32](US-ACCESS-32-migrate-stored-roles.md)             | Migrate stored roles                              | Operator |
+| [US-ACCESS-33](US-ACCESS-33-read-identity-role-maps.md)          | Read identity role maps                           | Current  |
+| [US-ACCESS-34](US-ACCESS-34-upgrade-installed-access-control.md) | Upgrade an existing installation                  | Operator |
 
 ## Files
 

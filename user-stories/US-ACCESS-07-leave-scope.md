@@ -39,7 +39,7 @@ flowchart TD
     C -->|Missing membership| X
     C --> D{"Owner role?"}
     D -->|Yes| E["throw OWNER_PROTECTED"]
-    D -->|No| F["delete membership and emit membership.left inside trx"]
+    D -->|No| F["delete membership, await membership.left hook inside trx and resolve void"]
 ```
 
 **Code references:** [leave](../src/memberships.ts), [management rules](../docs/guide/rules.md)

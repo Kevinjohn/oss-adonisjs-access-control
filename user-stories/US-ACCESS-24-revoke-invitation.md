@@ -42,7 +42,8 @@ flowchart TD
     S -->|No row deleted| N
     S -->|One row deleted| F["Commit revocation"]
     F --> G["Kit runs lifecycle follow-up"]
+    G -->|Completes| J["Resolve void"]
     G -->|Follow-up fails| H["Error propagates; deletion remains committed"]
 ```
 
-**Code references:** [admission options](../src/account_kit_types.ts), [manageInvitation callback](../src/account_kit_callbacks.ts), [invitation rules](../docs/guide/account-kit.md), [Account Kit revoke](https://github.com/Kevinjohn/oss-adonisjs-account-kit/blob/bb9864169f417e6fb35066b3293470741024aa37/src/invitation_management.ts).
+**Code references:** [admission options](../src/account_kit_types.ts), [manageInvitation callback](../src/account_kit_callbacks.ts), [invitation rules](../docs/guide/account-kit.md), [Account Kit revoke](https://github.com/Kevinjohn/oss-adonisjs-account-kit/blob/1057020503e4035a7d70e6318c05027206b6a120/src/invitation_management.ts).

@@ -42,7 +42,7 @@ flowchart TD
     C --> D["Historical target requires active owner; otherwise decideManagement checks self, owner and rank"]
     D --> E{"Allowed?"}
     E -->|No| F["throw rule error"]
-    E -->|Yes| G["delete membership; emit removed event; runner commits only if trx omitted"]
+    E -->|Yes| G["delete membership, await membership.removed hook and resolve void"]
 ```
 
 **Code references:** [remove](../src/memberships.ts), [rules](../src/rules.ts)

@@ -41,17 +41,17 @@ Scope: package behaviour; the runner commits when `input.trx` is omitted; suppli
 ```mermaid
 flowchart TD
     A["MembershipService.changeRole"] --> B["normalize keys; reuse or open trx; resolve stored keys; lock users then scope; require known active manager"]
-    B --> X["Missing scope: FORBIDDEN; unknown actor role: UNKNOWN_ROLE; no active manager: FORBIDDEN"]
+    B -->|Scope or actor check fails| X["Missing scope: FORBIDDEN; unknown actor role: UNKNOWN_ROLE; no active manager: FORBIDDEN"]
     B --> S{"Self request?"}
     S -->|Same role| G["return without write/event"]
     S -->|Different role| E["throw rule error"]
-    S -->|Other member| C["load target; historical target requires active owner; decideAssignment checks target and next role"]
+    S -->|Other member| C["load target; historical target requires active owner; decideAssignment uses proposed role as target for historical rows, otherwise stored target role"]
     C -->|Missing target| X2["throw NOT_A_MEMBER"]
     C --> D{"Allowed?"}
     D -->|No| E
     D -->|Yes| F{"Role changed?"}
     F -->|No| G
-    F -->|Yes| H["update role; emit membership.role_changed; runner commits only if trx omitted"]
+    F -->|Yes| H["update role, await membership.role_changed hook and return updated membership"]
 ```
 
 **Code references:** [changeRole](../src/memberships.ts), [decideAssignment](../src/rules.ts)
