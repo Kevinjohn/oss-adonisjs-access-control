@@ -86,14 +86,15 @@ Handle refusals via `errors` (`import { errors } from '@kevinjohn/adonisjs-acces
 
 ## Companion ecosystem
 
-| Package                                                                                                | Role                                                                |
-| ------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------- |
-| [Account Kit](https://github.com/Kevinjohn/oss-adonisjs-account-kit)                                   | Core account lifecycle (required peer `0.17.4`)                     |
-| [Account Admission](https://github.com/Kevinjohn/oss-adonisjs-account-admission)                       | Domain allowlists, invitation evidence and approval queues          |
-| **Access Control**                                                                                     | Team memberships, ranked roles and Bouncer abilities (this package) |
-| [Confirm Action with Password](https://github.com/Kevinjohn/oss-adonisjs-confirm-action-with-password) | Step-up password confirmation for sensitive operations              |
-| [Masquerade](https://github.com/Kevinjohn/oss-adonisjs-masquerade)                                     | Time-bounded support impersonation                                  |
-| [Starter Examples](https://github.com/Kevinjohn/oss-adonisjs-starter-examples)                         | Runnable AdonisJS 7 apps combining these packages                   |
+| Package                                                                                                | Role                                                                              |
+| ------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------- |
+| [Account Kit](https://github.com/Kevinjohn/oss-adonisjs-account-kit)                                   | Core account lifecycle (required peer `0.17.4`)                                   |
+| [Account Admission](https://github.com/Kevinjohn/oss-adonisjs-account-admission)                       | Domain allowlists, invitation evidence and approval queues                        |
+| **Access Control**                                                                                     | Team memberships, ranked roles and Bouncer abilities (this package)               |
+| [Confirm Action with Password](https://github.com/Kevinjohn/oss-adonisjs-confirm-action-with-password) | Step-up password confirmation for sensitive operations                            |
+| [Masquerade](https://github.com/Kevinjohn/oss-adonisjs-masquerade)                                     | Time-bounded support impersonation                                                |
+| [Audit Log](https://github.com/Kevinjohn/oss-adonisjs-audit-log)                                       | Transactional security and domain audit logging with zero-coupling suite adapters |
+| [Starter Examples](https://github.com/Kevinjohn/oss-adonisjs-starter-examples)                         | Runnable AdonisJS 7 apps combining these packages                                 |
 
 ## Where to go next
 
