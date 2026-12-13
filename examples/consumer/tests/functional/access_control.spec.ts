@@ -300,6 +300,7 @@ test.group('Scoped invitations through Account Kit', () => {
 
   test('a callback failure after membership creation rolls back acceptance and allows retry', async ({
     assert,
+    db: dbAssert,
   }) => {
     const { kit: failingKit, lastToken } = await kitCapturingLinks({ failAfterMembership: true })
     const owner = await createUser('rollback-inviter@example.com')
@@ -317,15 +318,12 @@ test.group('Scoped invitations through Account Kit', () => {
       () => failingKit.invitations.accept({ token, password: 'rollback-password-1' }),
       /consumer test failure after membership creation/
     )
-    assert.isNull(await db.from('users').where('email', 'rollback-invitee@example.com').first())
-    const membershipsAfterFailure = await db.from('memberships').where('scope_id', scopeId)
-    assert.deepEqual(
-      membershipsAfterFailure.map((membership) => [
-        String(membership.user_id),
-        membership.role,
-        membership.status,
-      ]),
-      [[String(owner.id), 'owner', 'active']]
+    await dbAssert.assertMissing('users', { email: 'rollback-invitee@example.com' })
+    await dbAssert.assertHas('memberships', { scope_id: scopeId }, 1)
+    await dbAssert.assertHas(
+      'memberships',
+      { scope_id: scopeId, user_id: owner.id, role: 'owner', status: 'active' },
+      1
     )
     const pendingInvitation = await failingKit.invitations.inspect({ token })
     assert.isNotNull(pendingInvitation)
