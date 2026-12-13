@@ -8,6 +8,14 @@ import { fileURLToPath } from 'node:url'
 import { consumerArtifact } from './helpers/consumer_artifact.ts'
 import { ConsumerCommandError, ConsumerProcessRunner } from './helpers/consumer_process.ts'
 import { selectRegistryVersion } from './helpers/registry_version.ts'
+import {
+  readSuiteInputs,
+  suiteDependencies,
+  suiteOverrides,
+  suiteRuntimeClosure,
+  verifyInstalledArchive,
+  verifyOriginalPins,
+} from './helpers/consumer_suite_archives.ts'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
 const args = new Map(
@@ -21,6 +29,14 @@ const database = args.get('database') ?? 'all'
 if (!['all', 'floor', 'latest'].includes(profile) || !['all', 'sqlite', 'pg'].includes(database))
   throw new Error('Use --profile=floor|latest|all --database=sqlite|pg|all')
 if (Number(process.versions.node.split('.')[0]) !== 24) throw new Error('Use Node 24')
+const suite = await readSuiteInputs(
+  process.env,
+  '@kevinjohn/adonisjs-access-control',
+  'oss-adonisjs-access-control'
+)
+if (suite && (profile === 'all' || database === 'all'))
+  throw new Error('Suite archive runs need one --profile and one --database')
+const runtimeArchives = suite ? await suiteRuntimeClosure(suite.archives, suite.candidate) : []
 const directory = join(root, 'tmp', 'consumers', `run_${randomUUID()}`)
 await mkdir(directory, { recursive: true })
 const processRunner = new ConsumerProcessRunner(directory)
@@ -50,8 +66,11 @@ let digest = ''
 let ranges: Record<string, string> = {}
 let failure: unknown
 try {
-  snapshot = await consumerArtifact(root, args.get('package'), processRunner)
-  artifact = snapshot.path
+  if (suite) artifact = suite.candidate.path
+  else {
+    snapshot = await consumerArtifact(root, args.get('package'), processRunner)
+    artifact = snapshot.path
+  }
   digest = createHash('sha256')
     .update(await readFile(artifact))
     .digest('hex')
@@ -223,6 +242,24 @@ try {
       })
       await mkdir(join(app, 'tmp'), { recursive: true })
       const manifest = JSON.parse(await readFile(join(app, 'package.json'), 'utf8'))
+      if (suite) {
+        const originalManifests = [
+          { path: 'examples/consumer/package.json', value: manifest },
+          ...suite.archives.map((archive) => ({
+            path: archive.path,
+            value: JSON.parse(
+              execFileSync('tar', ['-xOf', archive.path, 'package/package.json'], {
+                encoding: 'utf8',
+              })
+            ),
+          })),
+        ]
+        await verifyOriginalPins(originalManifests, suite.archives, {
+          path: 'examples/consumer/package.json',
+          name: suite.candidate.name,
+        })
+        Object.assign(manifest.dependencies, suiteDependencies(runtimeArchives))
+      }
       for (const [name, version] of Object.entries(versions)) {
         const section = name === 'typescript' ? 'devDependencies' : 'dependencies'
         manifest[section][name] = version
@@ -230,7 +267,14 @@ try {
       manifest.dependencies['@kevinjohn/adonisjs-access-control'] = 'file:./package.tgz'
       await writeFile(
         join(app, 'pnpm-workspace.yaml'),
-        JSON.stringify({ overrides: versions, allowBuilds: manifest.allowScripts }, null, 2) + '\n'
+        JSON.stringify(
+          {
+            overrides: { ...versions, ...(suite ? suiteOverrides(runtimeArchives) : {}) },
+            allowBuilds: manifest.allowScripts,
+          },
+          null,
+          2
+        ) + '\n'
       )
       await cp(artifact, join(app, 'package.tgz'))
       await writeFile(join(app, 'package.json'), JSON.stringify(manifest, null, 2) + '\n')
@@ -283,6 +327,9 @@ try {
         if (installed.version !== version)
           throw new Error(`${selected}: ${name} resolved ${installed.version}, expected ${version}`)
       }
+      if (suite)
+        for (const archive of runtimeArchives)
+          await verifyInstalledArchive(archive, join(app, 'node_modules', archive.name))
       await run(
         app,
         ['exec', 'node', '--input-type=module', '--eval', rootProbe],
@@ -430,6 +477,24 @@ try {
             runtimeWithoutAssembler: 'passed',
             packageSha256: digest,
           })
+          if (suite)
+            await writeFile(
+              suite.evidencePath,
+              JSON.stringify(
+                {
+                  name: suite.candidate.name,
+                  version: suite.candidate.version,
+                  sha256: digest,
+                  profile: selected,
+                  database: engine,
+                  archives: Object.fromEntries(
+                    runtimeArchives.map(({ name, sha256 }) => [name, sha256])
+                  ),
+                },
+                null,
+                2
+              ) + '\n'
+            )
           await writeResults()
           console.log(`[consumer] PASS ${selected}/${engine}`)
         } catch (error) {
