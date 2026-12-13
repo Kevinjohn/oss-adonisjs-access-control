@@ -28,6 +28,7 @@
 The release is a GitHub prerelease with the tarball attached; its notes
 carry the install command and the SHA-256. `pnpm release` runs the package gate locally.
 After publication, follow the release verification steps in [verification](verification.md).
-After every candidate in the release set is published, update the Code Conventions version index
-and run `pnpm verify:published <evidence-directory>` there. See the [release candidate verification
+After every candidate in the release set is published, update the version index in
+`oss-adonisjs-repos`, then run `pnpm verify:published <evidence-directory>` from Code Conventions.
+See the [release candidate verification
 procedure](https://github.com/Kevinjohn/oss-adonisjs-code-conventions#verify-a-release-candidate).
