@@ -50,4 +50,4 @@ flowchart TD
     H -->|Follow-up fails| I["Error propagates; invitation remains committed"]
 ```
 
-**Code references:** [admission options](../src/account_kit_types.ts), [callback factory](../src/account_kit_callbacks.ts), [Kit guide](../docs/guide/account-kit.md), [Account Kit sendInvitation](https://github.com/Kevinjohn/oss-adonisjs-account-kit/blob/1057020503e4035a7d70e6318c05027206b6a120/src/invitations.ts).
+**Code references:** [admission options](../src/account_kit_types.ts), [callback factory](../src/account_kit_callbacks.ts), [Kit guide](../docs/guide/account-kit.md), [Account Kit sendInvitation](https://github.com/Kevinjohn/oss-adonisjs-account-kit/blob/2de2db24364ef5bbbd4acd5e842b28fece2358d6/src/invitations.ts).
