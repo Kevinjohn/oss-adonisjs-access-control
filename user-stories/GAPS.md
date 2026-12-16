@@ -19,7 +19,7 @@ The specification’s [scope deletion contract](../docs/maintainers/design/spec-
 
 ## Release behavior
 
-The pinned Account Kit v0.17.3 rejects missing or expired invitations on resend and revoke, including when a live invitation expires after authorization and before the write. Use a fresh send when an invitation expires. [US-ACCESS-23](US-ACCESS-23-resend-invitation.md) and [US-ACCESS-24](US-ACCESS-24-revoke-invitation.md) record the current behavior. [Account Kit management source](https://github.com/Kevinjohn/oss-adonisjs-account-kit/blob/1057020503e4035a7d70e6318c05027206b6a120/src/invitation_management.ts).
+The pinned Account Kit v0.17.4 rejects missing or expired invitations on resend and revoke, including when a live invitation expires after authorization and before the write. Use a fresh send when an invitation expires. [US-ACCESS-23](US-ACCESS-23-resend-invitation.md) and [US-ACCESS-24](US-ACCESS-24-revoke-invitation.md) record the current behavior. [Account Kit management source](https://github.com/Kevinjohn/oss-adonisjs-account-kit/blob/2de2db24364ef5bbbd4acd5e842b28fece2358d6/src/invitation_management.ts).
 
 ## Service rule distinction
 

@@ -1,6 +1,6 @@
 # User story catalogue
 
-Source reviewed: Access Control `0727eaa841ac0042a6017c6a0bf5d436bf0a20c0` (v0.10.3) and its exact Account Kit v0.17.3 peer at `1057020503e4035a7d70e6318c05027206b6a120`. The previous package-wide source pin was `eb8da8fea705197836201ce02fa07323420e18f5` (v0.9.1), with acceptance reviewed separately through `9a0d59ce851aef1c192621db12ef89aa8f089cfb`. The catalogue covers 34 package and operator journeys, including 3 newly documented journeys.
+All 34 stories carry forward from `0727eaa841ac0042a6017c6a0bf5d436bf0a20c0`. The reviewed source is Access Control v0.10.4 at `c680df9bc02d6a4fda18912b9bf2e7264666687e` with its exact [Account Kit v0.17.4 peer](https://github.com/Kevinjohn/oss-adonisjs-account-kit/tree/2de2db24364ef5bbbd4acd5e842b28fece2358d6). The [installation diagnostic](US-ACCESS-22-diagnose-installation.md) checks that version against the installed package.
 
 ## Index
 
