@@ -41,7 +41,7 @@ async function releaseCheck(
       JSON.stringify({
         name: 'release-fixture',
         version: '9.9.9',
-        packageManager: 'pnpm@11.23.0',
+        packageManager: 'pnpm@11.29.1',
         scripts: { build: 'true' },
         ...manifest,
       })
