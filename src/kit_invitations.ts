@@ -5,13 +5,13 @@ import { sqlTimestamp } from './kit_transaction.ts'
 import type { ScopeKey, Trx } from './types.ts'
 
 /** The kit's invitations table, created by its `create_account_invitations` migration. */
-export const kitInvitationsTable = 'account_invitations'
+const kitInvitationsTable = 'account_invitations'
 
 /**
  * The kit's `scope` column value for invitations to `scopeId`. The kit stores the scope text as
  * the inviter gave it, and `''` for an unscoped invitation.
  */
-export function encodeInvitationScope(scopeId: ScopeKey): string {
+function encodeInvitationScope(scopeId: ScopeKey): string {
   return String(scopeId)
 }
 
