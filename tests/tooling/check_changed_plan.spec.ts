@@ -146,6 +146,7 @@ test('consumer inputs note the packed consumer', ({ assert }) => {
     'bin/test_consumer.ts',
     'bin/helpers/consumer_process.ts',
     'configure.ts',
+    'tsconfig.build.json',
     'pnpm-lock.yaml',
     'pnpm-workspace.yaml',
   ])
