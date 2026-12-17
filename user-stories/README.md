@@ -1,6 +1,6 @@
 # User story catalogue
 
-All 34 stories carry forward from `c680df9bc02d6a4fda18912b9bf2e7264666687e`. The reviewed source is Access Control v0.10.4 at `203884baa19f35f92916bfdbd1cffb25a712de20` with its exact [Account Kit v0.17.4 peer](https://github.com/Kevinjohn/oss-adonisjs-account-kit/tree/2de2db24364ef5bbbd4acd5e842b28fece2358d6). The [installation diagnostic](US-ACCESS-22-diagnose-installation.md) checks that version against the installed package.
+All 34 stories carry forward from `c680df9bc02d6a4fda18912b9bf2e7264666687e`. The reviewed source is Access Control v0.10.4 at `203884baa19f35f92916bfdbd1cffb25a712de20` with its exact [Account Kit v0.17.4 peer](https://github.com/Kevinjohn/oss-adonisjs-account-kit/tree/2de2db24364ef5bbbd4acd5e842b28fece2358d6). The [installation diagnostic](US-ACCESS-22-diagnose-installation.md) checks the version declared in the current manifest against the installed package.
 
 ## Index
 
