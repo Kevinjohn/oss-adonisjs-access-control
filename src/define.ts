@@ -4,7 +4,7 @@ import { MembershipService } from './memberships.ts'
 import { createAbilities } from './abilities.ts'
 import type { AbilityMap, MembershipResolver } from './ability_types.ts'
 import { buildClientMembershipSummary } from './client_membership.ts'
-import { sqlIdentifierPattern } from './identifiers.ts'
+import { isSqlIdentifier, keyTypes } from './identifiers.ts'
 import * as rules from './rules.ts'
 import type { RoleMatrix } from './rules.ts'
 import type {
@@ -25,7 +25,6 @@ import type {
 
 const rolePattern = /^[a-z][a-z0-9_-]*$/
 const namePattern = /^[a-z][a-zA-Z0-9]*$/
-const keyTypes: readonly KeyType[] = ['integer', 'string', 'uuid']
 const reservedKeys = ['members:list', 'members:manage', 'invitations:manage'] as const
 
 type Attachment<Role extends string> =
@@ -46,7 +45,7 @@ function createInvalidConfigError(detail: string): InvalidArgumentsException {
 }
 
 function assertIdentifier(name: string, value: unknown): void {
-  if (typeof value !== 'string' || !sqlIdentifierPattern.test(value))
+  if (!isSqlIdentifier(value))
     throw createInvalidConfigError(`${name} ${describeValue(value)} is not a plain SQL identifier`)
 }
 
