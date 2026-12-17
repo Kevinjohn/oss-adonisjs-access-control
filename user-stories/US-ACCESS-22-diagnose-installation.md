@@ -6,7 +6,7 @@ As an application operator, I want to diagnose the Access Control installation s
 **Access:** Operator runs diagnostic command against configured database/schema.
 **Entry:** Run `node ace access-control:doctor [--scope=<id>] [--json]` after migration and required setup. The application and its peers, providers and configuration must load first.
 **Documentation:** [Doctor checks](../docs/guide/changing-roles.md#the-doctor)
-**Source:** [AccessControlDoctor](../commands/doctor.ts), [runDoctor](../src/doctor.ts)
+**Source:** [AccessControlDoctor](../commands/doctor.ts), [runDoctor](../src/doctor.ts), [manifest loading](../src/package_root.ts)
 **Coverage:** [`tests/doctor.spec.ts`](../tests/doctor.spec.ts)
 
 ## Acceptance criteria
@@ -43,7 +43,7 @@ flowchart TD
     P -->|Startup fails| Q["Ace reports startup failure"]
     A --> B["Resolve access_control.manager and lucid.db"]
     B -->|Resolution fails| X
-    B -->|Resolved| C["readAccountKitVersions reads the peer declaration and checks the installed Account Kit manifest"]
+    B -->|Resolved| C["readAccountKitVersions uses readPackageManifest to find both manifests by package name"]
     C -->|Version lookup throws| X["Report inability to run and exit 2"]
     C -->|Lookup completes| R["runDoctor"]
     R --> D["Open the read snapshot and check the table and required columns"]

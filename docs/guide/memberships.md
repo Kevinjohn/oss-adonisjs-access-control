@@ -42,9 +42,9 @@ considerations apply to both reads.
 Rows with a null or non-string role, an unsupported status, or a missing or unreadable
 `created_at` or `updated_at` fail
 with `errors.E_ACCESS_CONTROL_INVALID_CONFIG` (500). This diagnostic also applies
-to Account Kit's membership data export. Historical role strings remain valid data for raw reads,
-client summaries and exports; the scope middleware still refuses them with
-`E_ACCESS_CONTROL_FORBIDDEN`; repair invalid stored values in application-owned data migrations.
+to Account Kit's membership data export. Historical role strings remain valid data for raw reads and exports. The client summary returns
+`null` for these memberships, and scope middleware refuses access with
+`E_ACCESS_CONTROL_FORBIDDEN`. Repair invalid stored values in application-owned data migrations.
 
 ## Actor-authorised operations
 
@@ -100,8 +100,14 @@ the `membership.removed` events and is not authorised.
 | `identityRoles`               | Loads the actor's active memberships and all of the target's, under locks, for `canAdministerIdentity`. A membership set that changed since the first read is `CONFLICT`; retry the transaction.                                              |
 | `assertCanAdministerIdentity` | Throws `FORBIDDEN` unless the actor may administer the target across every scope. Locks only the target's scopes.                                                                                                                             |
 | `prepareAccountDeletion`      | Removes every membership of a user inside the kit's deletion transaction; refuses an owner with `LAST_OWNER`, even when suspended. A scope deleted since the first read is `CONFLICT`; retry.                                                 |
-| `removeAllForScope`           | Removes every membership and pending Account Kit invitation of a scope inside your scope-deletion transaction, just before you delete the scope row. A member set that changed since the first read is `CONFLICT`; retry the transaction.     |
+| `removeAllForScope`           | Removes memberships and cleans up Account Kit invitations inside your scope-deletion transaction, just before you delete the scope row. A member set that changed since the first read is `CONFLICT`; retry the transaction.                  |
 | `exportFor`                   | The user's memberships with ISO timestamps, for the kit's data export.                                                                                                                                                                        |
+
+`removeAllForScope` deletes invitation rows whose stored scope matches, including expired rows,
+when the Account Kit invitation table and scope column exist. It deletes these rows directly, so
+Account Kit sends no `invitation.revoked` notification. Prevent operators and authorised non-members
+from issuing invitations during scope deletion. Check for any surviving invitations before
+reusing the scope key.
 
 `createFirstMember` returns `E_ACCESS_CONTROL_USER_NOT_FOUND` if the user row is missing.
 Create or load that user first and pass its verified ID.
