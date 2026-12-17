@@ -122,8 +122,8 @@ Delete:
 - Local action vocabularies and the tables that translate them to roles. Permission keys replace
   them.
 - Policies that re-check a role the generated abilities already check.
-- Local self, owner and rank checks in front of package calls. The package refuses those cases
-  with `SELF_MANAGEMENT`, `OWNER_PROTECTED` and `RANK_TOO_LOW`.
+- Local self, owner and rank checks that duplicate the [package rules](rules.md). Keep any
+  stricter application policies, such as rejecting an unchanged self role or status submission.
 - Extra permission payloads for the client. Use the [client membership summary](client.md) or
   [one shared declaration](../recipes/index.md#share-one-permission-declaration-with-the-browser).
 
