@@ -15,11 +15,11 @@ The [v0.6.0 changelog](../CHANGELOG.md#060---2026-11-30) and [callback options](
 
 ## Decision gap
 
-The specification’s [scope deletion contract](../docs/maintainers/design/spec-access-control.md#55-scope-deletion-support) defines membership and pending invitation cleanup before host scope deletion. The service deletes the scope's Account Kit invitation rows directly, so Account Kit emits no `invitation.revoked` notification for them. An invitation an operator or a non-member inviter issues for the scope during deletion can survive, and a scope created later with the same key honours it; [US-ACCESS-25](US-ACCESS-25-delete-scope-memberships.md) records this and [US-ACCESS-10](US-ACCESS-10-accept-invitation.md) records the recovery boundary. [Membership cleanup](../src/memberships.ts), [invitation rows](../src/kit_invitations.ts).
+The specification’s [scope deletion contract](../docs/maintainers/design/spec-access-control.md#55-scope-deletion-support) defines membership and pending invitation cleanup before host scope deletion. The service deletes the scope's Account Kit invitation rows directly, so Account Kit emits no `invitation.revoked` notification for them. An invitation an operator or a non-member inviter issues for the scope during deletion can survive, and a scope created later with the same key honours it; [US-ACCESS-25](US-ACCESS-25-delete-scope-memberships.md) records this and [US-ACCESS-10](US-ACCESS-10-accept-invitation.md) records the recovery boundary. The [membership guide](../docs/guide/memberships.md#trusted-operations) documents the cleanup and key-reuse precautions. [Membership cleanup](../src/memberships.ts), [invitation rows](../src/kit_invitations.ts).
 
 ## Release behavior
 
-The pinned Account Kit v0.17.3 rejects missing or expired invitations on resend and revoke, including when a live invitation expires after authorization and before the write. Use a fresh send when an invitation expires. [US-ACCESS-23](US-ACCESS-23-resend-invitation.md) and [US-ACCESS-24](US-ACCESS-24-revoke-invitation.md) record the current behavior. [Account Kit management source](https://github.com/Kevinjohn/oss-adonisjs-account-kit/blob/1057020503e4035a7d70e6318c05027206b6a120/src/invitation_management.ts).
+The pinned Account Kit v0.17.5 rejects missing or expired invitations on resend and revoke, including when a live invitation expires after authorization and before the write. Use a fresh send when an invitation expires. [US-ACCESS-23](US-ACCESS-23-resend-invitation.md) and [US-ACCESS-24](US-ACCESS-24-revoke-invitation.md) record the current behavior. [Account Kit management source](https://github.com/Kevinjohn/oss-adonisjs-account-kit/blob/v0.17.5/src/invitation_management.ts).
 
 ## Service rule distinction
 
@@ -35,3 +35,11 @@ The historical-role cleanup paths in the [membership service](../src/memberships
 ## Catalogue omissions closed
 
 [US-ACCESS-32](US-ACCESS-32-migrate-stored-roles.md), [US-ACCESS-33](US-ACCESS-33-read-identity-role-maps.md) and [US-ACCESS-34](US-ACCESS-34-upgrade-installed-access-control.md) document existing journeys that lacked their own stories. The host still owns role migration and package upgrade decisions.
+
+## Catalogue refresh at 203884b
+
+The previous source-reviewed revision was `c680df9bc02d6a4fda18912b9bf2e7264666687e`. The [current catalogue](README.md) retains all 34 stories. The publishable entries, host routes and Account Kit peer are unchanged across this interval.
+
+- **Doctor evidence: refreshed.** [US-ACCESS-22](US-ACCESS-22-diagnose-installation.md) links the single-pass [manifest reader](../src/package_root.ts). The named package's manifest supplies the version data, and an unreadable manifest stops the check.
+- **Guide discrepancies: fixed.** The [membership guide](../docs/guide/memberships.md) now records that historical roles yield a null client summary. The [adoption guide](../docs/guide/adopting.md#replacing-a-home-grown-access-layer) preserves host policies that are stricter than the package’s self-operation rules.
+- **Configuration and cleanup: retained.** [Role and schema validation](../src/identifiers.ts) share the same identifier and key-type checks. [Invitation cleanup](../src/kit_invitations.ts) still uses the same table and scope encoding. The existing scope-deletion and specification gaps remain open.

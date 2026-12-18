@@ -1,8 +1,6 @@
 import { InvalidArgumentsException } from '@adonisjs/core/exceptions'
-import { isSqlIdentifier } from './identifiers.ts'
+import { isSqlIdentifier, keyTypes } from './identifiers.ts'
 import type { KeyType } from './types.ts'
-
-const keyTypes: readonly KeyType[] = ['integer', 'string', 'uuid']
 
 /** The values `configure` and the tests put into `stubs/make/migration/access_control_create_memberships.stub`. */
 export interface MembershipsMigrationSchema {

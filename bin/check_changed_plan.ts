@@ -35,7 +35,7 @@ const consumerInputs = [
   /^(index|configure)\.ts$/,
   /^bin\/test_consumer\.ts$/,
   /^bin\/helpers\/consumer_.*\.ts$/,
-  /^package\.json$/,
+  /^(package\.json|tsconfig\.build\.json)$/,
   /^pnpm-(lock\.yaml|workspace\.yaml)$/,
 ]
 const dependencyFiles = ['package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml']
@@ -44,7 +44,7 @@ const formatterInputs = [
   /^\.prettierrc/,
   /^\.prettierignore$/,
   /^\.editorconfig$/,
-  /^package\.json$/,
+  /^(package\.json|tsconfig\.build\.json)$/,
 ]
 
 const isSpec = (path: string) => /^tests\/.+\.spec\.ts$/.test(path)

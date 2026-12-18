@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.10.5 - 2026-12-17
+
+- Require Account Kit 0.17.5 exactly. Upgrade both packages together.
+- Test compatibility with Account Admission 0.10.5 and refresh development tooling.
+
 ## 0.10.4 - 2026-12-11
 
 - Require Account Kit 0.17.4 exactly. Upgrade the packages together. Compatibility tests use

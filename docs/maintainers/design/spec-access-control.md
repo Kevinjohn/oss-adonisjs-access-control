@@ -95,7 +95,7 @@ what this spec requires. Anything not in the manifest is not brought over.
   external disposable server via `DB_*` variables; MySQL through `DB_CLIENT=mysql2`.
 - Run repository scripts, never the bare tool underneath.
 - TypeScript `tsconfig.json` extends `@adonisjs/tsconfig/tsconfig.package.json` (copied).
-- Build: `tsdown` then `tsc --emitDeclarationOnly --declaration`; stubs copied into `build/`.
+- Build: `tsdown` then `tsc -p tsconfig.build.json --emitDeclarationOnly --declaration`; stubs copied into `build/`.
 - Prettier: `"prettier": "@adonisjs/prettier-config"`; `.prettierignore`, `.editorconfig`,
   `.gitattributes` copied.
 - ESLint: `eslint.config.js` copied, using `configPkg` from `@adonisjs/eslint-config`, with:
