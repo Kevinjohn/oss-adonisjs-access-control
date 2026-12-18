@@ -218,9 +218,11 @@ table; shipped in the package), `CONTRIBUTING.md`, `SECURITY.md`, `CODE_OF_CONDU
 `dependabot.yml` (weekly grouped npm **patch** updates only; minor, major and Actions by hand),
 workflows `checks`, `codeql`, `compat`, `docs`, `release`, `scorecard` (no `examples` workflow in
 v1; the packed consumer runs in the `compat` workflow's `consumer` job and locally in
-`pnpm check --full`; `checks.yml` runs the individual scripts as the siblings do). The `release` workflow is manually
-dispatched on `main`. It verifies the exact commit’s `checks.yml` push or manual run, checks the tag and dated
-changelog, packs, and publishes the prerelease with the SHA-256.
+`pnpm check --full`; `checks.yml` runs the individual scripts as the siblings do). Before manually
+dispatching the main-only `release` workflow, run Code Conventions `release-readiness.yml` on
+`main` with the selected repository slugs and wait for success. The package release workflow
+requires that run's numeric ID, verifies the exact commit's `checks.yml` run and tag, reuses the
+prepared archive, then publishes the prerelease with its SHA-256.
 `bin/release_check.sh` runs the package gate locally.
 
 ### 1.9 Documentation layout
@@ -254,8 +256,10 @@ changelog, packs, and publishes the prerelease with the SHA-256.
    empty `## Unreleased` above, update the README and `README-AGENTS.md` install commands to the exact
    version. When the pinned Account Kit archive changes, update its URL, version and checksum together.
 2. Merge the PR once its review is complete and every check on its head has passed (section 1.10).
-3. The owner runs Actions → release → Run workflow on `main`; publishing and tagging stay owner
-   actions.
+3. Before release dispatch, run Code Conventions `release-readiness.yml` on `main` for this
+   repository and any other candidates in the release set. After it succeeds, the owner runs
+   Actions → release → Run workflow on `main` with the readiness run ID; publishing and tagging
+   stay owner actions.
 
 ### 1.12 Peer dependencies
 
