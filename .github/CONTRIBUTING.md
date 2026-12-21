@@ -21,7 +21,7 @@ Every change follows these principles.
   no translations, loader, locale detection or language setting.
 - **The application owns its domain.** Teams, record-level rules, UI and audit storage belong to
   the app. The package owns memberships, the role matrix and their invariants. See the
-  [build specification](docs/maintainers/design/spec-access-control.md) for the invariants.
+  [build specification](../docs/maintainers/design/spec-access-control.md) for the invariants.
 
 ## Local setup
 
@@ -72,27 +72,27 @@ The _Tested against_ table in `README.md` mirrors `.github/workflows/checks.yml`
   commands and configure templates.
 - `tests/` mirrors the source. Shared fixtures live in `tests/helpers/`.
 
-See the [maintainer source map](docs/maintainers/source-map.md) for module ownership and focused
-tests. [AGENTS.md](AGENTS.md) describes the file responsibility and folder rules.
+See the [maintainer source map](../docs/maintainers/source-map.md) for module ownership and focused
+tests.
 
 ## Planning files
 
-The accepted contract lives in [`docs/maintainers/design/`](docs/maintainers/design/). Private
+The accepted contract lives in [`docs/maintainers/design/`](../docs/maintainers/design/). Private
 working plans belong in the local, gitignored `plans/` directory; do not commit them.
 
 ## Pull requests
 
 - Keep each pull request focused on one change.
 - Add or update tests. A bug fix should include a test that fails without the fix.
-- Document user-facing changes and add a line under `## Unreleased` in [CHANGELOG.md](CHANGELOG.md).
+- Document user-facing changes and add a line under `## Unreleased` in [CHANGELOG.md](../CHANGELOG.md).
 - Keep public error codes stable; changing one requires a breaking changelog entry.
 - Write imperative commit messages that describe the change, signed off with `git commit -s`.
 
 ## Repository-specific
 
-- The [build specification](docs/maintainers/design/spec-access-control.md) is the contract.
+- The [build specification](../docs/maintainers/design/spec-access-control.md) is the contract.
   Section 1 (repository rules) is strict; a deviation needs the owner's approval and a line in
-  [conventions](docs/maintainers/conventions.md).
+  [conventions](../docs/maintainers/conventions.md).
 - Only lock in the order of specification section 4.2. Ascending means code-unit order of
   `String(key)`.
 - The reserved keys `members:list`, `members:manage` and `invitations:manage` are always present.
@@ -106,7 +106,3 @@ it with `// #region example_name` and `// #endregion example_name`. Put
 `<!-- source: relative/path/to/file.ts#example_name -->` before the matching code fence in the
 guide. `tests/docs_source_examples.spec.ts` fails when the fence and the region differ, so change
 both together.
-
-## Code of conduct
-
-Everyone taking part in this project follows the [code of conduct](CODE_OF_CONDUCT.md).

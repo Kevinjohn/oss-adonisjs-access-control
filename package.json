@@ -19,7 +19,6 @@
     "!build/tests",
     "!build/examples",
     "README-AGENTS.md",
-    "SECURITY.md",
     "CHANGELOG.md"
   ],
   "main": "build/index.js",
