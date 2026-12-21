@@ -32,8 +32,8 @@ request's membership.
 
 - [Maintainer guide](maintainers/README.md)
 - [Technical specification](maintainers/design/spec-access-control.md)
-- [Security policy](../SECURITY.md)
-- [Contributing](../CONTRIBUTING.md)
+- [Security policy](../.github/SECURITY.md)
+- [Contributing](../.github/CONTRIBUTING.md)
 
 The package is a pre-release distributed as GitHub prereleases and is not published to a package
 registry.

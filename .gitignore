@@ -14,17 +14,22 @@ package-lock.json
 !.env.example
 *.tgz
 /tmp/
+# Local agent tools and instructions (untracked by design)
+.claude/
+.codex/
+/AGENTS.md
+/CLAUDE.md
 # Private planning and review documents, never committed or packed
 PLAN*.md
 __*.md
-/plan/
 /plans/
+docs/maintainers/design/prd*.md
 docs/maintainers/reviews/
 docs/reference/api
 docs/.vitepress/cache
 docs/.vitepress/dist
 
-
 # Repository-specific
+/plan/
 # consumer fixture env, read by test:consumer
 !examples/consumer/.env.test
