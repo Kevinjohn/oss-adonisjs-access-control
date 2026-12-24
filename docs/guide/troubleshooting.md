@@ -184,7 +184,7 @@ the application passed through unchecked:
 
 ## Node.js and database drivers
 
-- The package requires Node.js 24 or later. `better-sqlite3` is a native module built for the
+- The package requires Node.js 24.11.1 or later. `better-sqlite3` is a native module built for the
   Node.js version that installed it; after switching versions, a `NODE_MODULE_VERSION` error means
   it needs reinstalling under the new version.
 - On SQLite, keep better-sqlite3's default `busy_timeout` so a commit can wait for readers; the
