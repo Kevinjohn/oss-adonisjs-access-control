@@ -87,7 +87,7 @@ what this spec requires. Anything not in the manifest is not brought over.
 
 ### 1.3 Toolchain
 
-- Node 24 only (`.nvmrc` `24`; `engines.node >=24.0.0`); CI tests Node 24 only. `better-sqlite3` is
+- Node 24 only (`.nvmrc` `24`; `engines.node >=24.11.1`); CI tests Node 24 only. `better-sqlite3` is
   compiled against it.
 - pnpm only (`packageManager: pnpm@11.23.0`, `pnpm-workspace.yaml` copied). Never npm, npx, yarn or
   `yarn dlx`.

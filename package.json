@@ -3,12 +3,12 @@
   "description": "Team memberships and a ranked role matrix for AdonisJS applications built on Account Kit, with generated Bouncer abilities",
   "version": "0.10.5",
   "engines": {
-    "node": ">=24.0.0"
+    "node": ">=24.11.1"
   },
   "devEngines": {
     "runtime": {
       "name": "node",
-      "version": "^24.0.0",
+      "version": "^24.11.1",
       "onFail": "download"
     }
   },

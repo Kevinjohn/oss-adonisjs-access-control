@@ -2,7 +2,7 @@
 
 [![checks](https://github.com/Kevinjohn/oss-adonisjs-access-control/actions/workflows/checks.yml/badge.svg?branch=main)](https://github.com/Kevinjohn/oss-adonisjs-access-control/actions/workflows/checks.yml)
 [![coverage](https://codecov.io/gh/Kevinjohn/oss-adonisjs-access-control/branch/main/graph/badge.svg)](https://app.codecov.io/gh/Kevinjohn/oss-adonisjs-access-control)
-[![Node.js 24+](https://img.shields.io/badge/node-%3E%3D24-339933)](package.json)
+[![Node.js 24.11.1+](https://img.shields.io/badge/node-%3E%3D24.11.1-339933)](package.json)
 [![AdonisJS 7](https://img.shields.io/badge/AdonisJS-7-5a45ff)](https://adonisjs.com)
 
 > Pre-release (`0.10.5`). Installed from GitHub releases; not published to npm.
@@ -33,7 +33,7 @@ and ad-hoc owner-transfer locks across controllers, you declare your role ladder
 
 ## Install
 
-Requires Node.js 24+, AdonisJS 7, Lucid 22, Bouncer 4 and Account Kit `0.17.5`
+Requires Node.js 24.11.1+, AdonisJS 7, Lucid 22, Bouncer 4 and Account Kit `0.17.5`
 ([0.10.5 release notes](https://github.com/Kevinjohn/oss-adonisjs-access-control/releases/tag/v0.10.5)):
 
 ```sh

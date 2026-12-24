@@ -4,7 +4,7 @@ Use these notes to assess Access Control and protect its guarantees. Human overv
 
 ## Fit check
 
-- AdonisJS 7 on Node.js 24+ with SQLite, PostgreSQL or MySQL, using Account Kit for identity and
+- AdonisJS 7 on Node.js 24.11.1+ with SQLite, PostgreSQL or MySQL, using Account Kit for identity and
   Bouncer for record-level rules. The app owns its users and teams tables; the package owns
   memberships and the role matrix.
 
