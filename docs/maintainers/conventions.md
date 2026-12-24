@@ -54,7 +54,7 @@ least that version. The packed floor consumer installs `luxon 3.4.4` to satisfy 
 
 ## Toolchain and checks
 
-Use Node 24 and pnpm. Run repository scripts rather than bare tools. `pnpm check` runs
+Use Node.js 24 (24.11.1 or later) and pnpm. Run repository scripts rather than bare tools. `pnpm check` runs
 formatting, lint, types, SQLite tests, build and built exports; `pnpm check --full` adds
 PostgreSQL, MySQL, coverage, the docs build and the packed SQLite consumer.
 `bin/check_profiles.ts` defines the steps. The pull request gate is `pnpm check`, plus

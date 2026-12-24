@@ -8,7 +8,7 @@ shows these roles and team routes in a bearer-token app.
 
 ## Before you start
 
-- Node.js 24 and AdonisJS 7 with Lucid and Bouncer installed.
+- Node.js 24.11.1 or later and AdonisJS 7 with Lucid and Bouncer installed.
 - Account Kit 0.17.5 configured: `config/account_kit.ts` exists and the kit's migrations have run,
   including its `account_transaction_lock` table.
 - A users table and a `teams` table, each with an `increments()` primary key.
