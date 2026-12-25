@@ -113,7 +113,7 @@ function indexRolesByScope(memberships: Membership[]): Map<ScopeKey, string> {
  * const teams = await memberships.listForUser(42)
  * ```
  */
-export class MembershipService<Role extends string = string> {
+export class MembershipService<Role extends string = string, Permission extends string = string> {
   readonly #access: AccessControl<any, any>
   readonly #db: Database
   readonly #runner: TransactionRunner
@@ -514,16 +514,19 @@ export class MembershipService<Role extends string = string> {
    * })
    * ```
    */
-  async listScopesForUser(input: ListScopesForUserInput<Role>): Promise<ScopeKey[]> {
+  async listScopesForUser(input: ListScopesForUserInput<Role, Permission>): Promise<ScopeKey[]> {
     const normalizedUser = this.#requireUserKey(input.userId)
-    const status = input.status ?? 'active'
+    const status = input.status === undefined ? 'active' : input.status
     if (status !== 'all' && !isMembershipStatus(status))
       throw new E_ACCESS_CONTROL_INVALID_INPUT(
         'access-control: status must be active, suspended or all'
       )
     const role = input.role
-    if (role !== undefined && (typeof role !== 'string' || !this.#roles.includes(role)))
-      throw new E_ACCESS_CONTROL_UNKNOWN_ROLE()
+    if (role !== undefined) {
+      if (typeof role !== 'string')
+        throw new E_ACCESS_CONTROL_INVALID_INPUT('access-control: role must be a string')
+      if (!this.#roles.includes(role)) throw new E_ACCESS_CONTROL_UNKNOWN_ROLE()
+    }
     const permission = input.permission
     if (
       permission !== undefined &&
@@ -532,7 +535,11 @@ export class MembershipService<Role extends string = string> {
     )
       throw new E_ACCESS_CONTROL_INVALID_INPUT('access-control: unknown permission')
 
-    const memberships = await this.listForUser(normalizedUser, input.trx)
+    const client = this.#resolveQueryClient(input.trx)
+    const memberships = await this.#readAll(
+      client,
+      await this.#resolveStoredUserId(client, normalizedUser)
+    )
     const matched: ScopeKey[] = []
     for (const membership of memberships) {
       if (status !== 'all' && membership.status !== status) continue

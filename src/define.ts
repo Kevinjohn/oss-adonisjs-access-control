@@ -27,8 +27,8 @@ const rolePattern = /^[a-z][a-z0-9_-]*$/
 const namePattern = /^[a-z][a-zA-Z0-9]*$/
 const reservedKeys = ['members:list', 'members:manage', 'invitations:manage'] as const
 
-type Attachment<Role extends string> =
-  { kind: 'unattached' } | { kind: 'attached'; service: MembershipService<Role> }
+type Attachment<Role extends string, Permission extends string> =
+  { kind: 'unattached' } | { kind: 'attached'; service: MembershipService<Role, Permission> }
 
 /** A config value for an error message; never throws, whatever the value. */
 function describeValue(value: unknown): string {
@@ -292,7 +292,7 @@ export class AccessControl<
   /** Every permission key, in declaration order. */
   readonly permissionKeys: readonly PermissionKeyOf<P>[]
   readonly #matrix: RoleMatrix
-  #attachment: Attachment<RoleNameOf<R>> = { kind: 'unattached' }
+  #attachment: Attachment<RoleNameOf<R>, PermissionKeyOf<P>> = { kind: 'unattached' }
 
   static {
     releaseAttachedService = (access, service) => {
@@ -376,7 +376,7 @@ export class AccessControl<
    * const memberships = access.memberships
    * ```
    */
-  get memberships(): MembershipService<RoleNameOf<R>> {
+  get memberships(): MembershipService<RoleNameOf<R>, PermissionKeyOf<P>> {
     if (this.#attachment.kind === 'unattached')
       throw new RuntimeException(
         'access-control: no database is attached; register the provider or call attach(db, runner) first'

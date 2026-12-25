@@ -27,10 +27,14 @@ historical rows.
 
 `getMembership(scopeId, userId, trx?)` (also available under its older name `find`),
 `listForUser(userId, trx?)`, and `listScopesForUser({ userId, status?, role?, permission?, trx? })`
-return stored memberships (or matching scope IDs, sorted in ascending `String(key)` order)
-without authorising a caller. `listScopesForUser` defaults to `status: 'active'` and validates
-optional `role` and `permission` against the configuration. Neither writes data or invokes the
-change callback. Keep them behind application checks;
+return stored memberships (or `ScopeKey[]` sorted in ascending `String(key)` code-unit order, such
+as `'11'` before `'2'`) without authorising a caller. `listScopesForUser` defaults to
+`status: 'active'` (accepting `'active'`, `'suspended'`, or `'all'`), intersects any supplied
+`role` and `permission` filters, validates them against the configuration, and excludes historical
+unconfigured roles when `permission` is given (historical roles remain visible when unfiltered, and
+passing `status: 'suspended'` or `'all'` with `permission` tests the role matrix rather than
+effective access). None of these methods writes data or invokes the change callback. Keep them
+behind application checks;
 a request-supplied user ID does not
 prove the caller may read that user's memberships. `authorize` checks the supplied user's active
 membership and permission inside the required transaction; the application still chooses whose

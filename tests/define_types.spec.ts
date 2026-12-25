@@ -138,6 +138,15 @@ test('infers permission keys, roles and membership types', ({ expectTypeOf }) =>
 
     // @ts-expect-error grant requires the application's transaction
     void config.memberships.grant({ scopeId: 1, userId: 2, role: 'editor' })
+    // @ts-expect-error listScopesForUser narrows role to configured roles
+    void config.memberships.listScopesForUser({ userId: 2, role: 'ceo' })
+    // @ts-expect-error listScopesForUser narrows permission to configured permission keys
+    void config.memberships.listScopesForUser({ userId: 2, permission: 'project:unknown' })
+    void config.memberships.listScopesForUser({
+      userId: 2,
+      role: 'admin',
+      permission: 'project:write',
+    })
   })
   type Active = NonNullable<Awaited<ReturnType<typeof config.memberships.findActive>>>
   expectTypeOf<Active['role']>().toEqualTypeOf<Role>()

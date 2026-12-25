@@ -635,23 +635,34 @@ test.group('memberships: ordinary operations (spec 5.2)', (group) => {
       sorted(scopeAdmin, scopeSuspended)
     )
 
-    // Empty for outsider and respects caller-supplied trx.
+    // Empty for outsider, contradictory role+permission, and respects caller-supplied trx.
     assert.deepEqual(await f.memberships.listScopesForUser({ userId: outsider }), [])
-    await f.runner
-      .transaction(f.db, async (trx) => {
-        await f.memberships.add({
-          actor: actor(owner),
-          scopeId: scopeAdmin,
-          userId: outsider,
-          role: 'editor',
-          trx,
-        })
-        assert.deepEqual(await f.memberships.listScopesForUser({ userId: outsider, trx }), [
-          scopeAdmin,
-        ])
-        throw new errors.E_ACCESS_CONTROL_CONFLICT()
-      })
-      .catch(() => {})
+    assert.deepEqual(
+      await f.memberships.listScopesForUser({
+        userId: viewer,
+        role: 'editor',
+        permission: 'invitations:manage',
+      }),
+      []
+    )
+    const rollback = new Error('rollback')
+    await assert.rejects(
+      () =>
+        f.runner.transaction(f.db, async (trx) => {
+          await f.memberships.add({
+            actor: actor(owner),
+            scopeId: scopeAdmin,
+            userId: outsider,
+            role: 'editor',
+            trx,
+          })
+          assert.deepEqual(await f.memberships.listScopesForUser({ userId: outsider, trx }), [
+            scopeAdmin,
+          ])
+          throw rollback
+        }),
+      /rollback/
+    )
     assert.deepEqual(await f.memberships.listScopesForUser({ userId: outsider }), [])
 
     // Input validation.
@@ -664,15 +675,21 @@ test.group('memberships: ordinary operations (spec 5.2)', (group) => {
       'E_ACCESS_CONTROL_INVALID_INPUT'
     )
     assert.equal(
+      await codeOf(f.memberships.listScopesForUser({ userId: viewer, status: null as never })),
+      'E_ACCESS_CONTROL_INVALID_INPUT'
+    )
+    assert.equal(
       await codeOf(f.memberships.listScopesForUser({ userId: viewer, role: 'ghost' as never })),
       'E_ACCESS_CONTROL_UNKNOWN_ROLE'
     )
     assert.equal(
       await codeOf(f.memberships.listScopesForUser({ userId: viewer, role: 42 as never })),
-      'E_ACCESS_CONTROL_UNKNOWN_ROLE'
+      'E_ACCESS_CONTROL_INVALID_INPUT'
     )
     assert.equal(
-      await codeOf(f.memberships.listScopesForUser({ userId: viewer, permission: 'unknown:perm' })),
+      await codeOf(
+        f.memberships.listScopesForUser({ userId: viewer, permission: 'unknown:perm' as never })
+      ),
       'E_ACCESS_CONTROL_INVALID_INPUT'
     )
     assert.equal(
