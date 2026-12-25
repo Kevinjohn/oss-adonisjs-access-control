@@ -57,6 +57,18 @@ export interface ListForScopeInput {
   /** Optional: a transaction started and held as `Trx` describes, or the package runs one. */
   trx?: Trx
 }
+/** Input of `listScopesForUser`: the user and optional status, role and permission filters. */
+export interface ListScopesForUserInput<Role extends string = string> {
+  userId: UserKey
+  /** Filter by membership status. Defaults to `'active'`; `'all'` includes suspended memberships. */
+  status?: MembershipStatus | 'all'
+  /** Keep only memberships with this configured role. */
+  role?: Role
+  /** Keep only memberships whose configured role satisfies this permission key. */
+  permission?: string
+  /** Optional: a transaction to read through. */
+  trx?: Trx
+}
 /** Input of `authorize`: the scope, the user, the permission key and the caller's transaction. */
 export interface AuthorizeInput {
   scopeId: ScopeKey

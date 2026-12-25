@@ -25,8 +25,11 @@ historical rows.
 
 ## Raw reads
 
-`getMembership(scopeId, userId, trx?)` (also available under its older name `find`) and `listForUser(userId, trx?)`
-return stored memberships without authorising a caller. Neither writes data or invokes the
+`getMembership(scopeId, userId, trx?)` (also available under its older name `find`),
+`listForUser(userId, trx?)`, and `listScopesForUser({ userId, status?, role?, permission?, trx? })`
+return stored memberships (or matching scope IDs, sorted in ascending `String(key)` order)
+without authorising a caller. `listScopesForUser` defaults to `status: 'active'` and validates
+optional `role` and `permission` against the configuration. Neither writes data or invokes the
 change callback. Keep them behind application checks;
 a request-supplied user ID does not
 prove the caller may read that user's memberships. `authorize` checks the supplied user's active

@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Add `memberships.listScopesForUser({ userId, status?, role?, permission?, trx? })` to return
+  matching scope IDs in ascending `String(key)` order (defaulting to `'active'` memberships).
+
 ## 0.10.6 - 2026-12-24
 
 - Require Node.js 24.11.1 or later.
