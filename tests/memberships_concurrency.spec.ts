@@ -5,19 +5,6 @@ import type { ScopeKey, Trx, UserKey } from '../src/types.ts'
 
 const actor = (id: number | string) => ({ id })
 
-function makeBarrier(participantCount: number): () => Promise<void> {
-  let arrived = 0
-  let release: () => void = () => undefined
-  const ready = new Promise<void>((resolve) => {
-    release = resolve
-  })
-  return async () => {
-    arrived += 1
-    if (arrived === participantCount) release()
-    await ready
-  }
-}
-
 test.group('memberships: concurrent operations serialise on the locks (spec 4.2)', (group) => {
   let f: MembershipFixture
   group.each.setup(async () => {
@@ -93,45 +80,37 @@ test.group('memberships: concurrent operations serialise on the locks (spec 4.2)
     assert,
   }) => {
     const s = await f.createScope()
-    const [o, a, b] = await Promise.all([f.createUser(), f.createUser(), f.createUser()])
-    await f.memberships.createFirstMember({ scopeId: s, userId: o })
-    await f.memberships.add({ actor: actor(o), scopeId: s, userId: a, role: 'admin' })
-    await f.memberships.add({ actor: actor(o), scopeId: s, userId: b, role: 'admin' })
-    const meet = makeBarrier(3)
-    const [transfer, demotion, removal] = await Promise.all([
-      (async () => {
-        await meet()
-        return codeOf(f.memberships.transferOwnership({ actor: actor(o), scopeId: s, toUserId: a }))
-      })(),
-      (async () => {
-        await meet()
-        return codeOf(
-          f.memberships.changeRole({ actor: actor(o), scopeId: s, userId: a, role: 'viewer' })
-        )
-      })(),
-      (async () => {
-        await meet()
-        return codeOf(f.memberships.remove({ actor: actor(o), scopeId: s, userId: a }))
-      })(),
-    ])
-
-    const actual = [transfer, demotion, removal]
+    const [owner, target] = await Promise.all([f.createUser(), f.createUser()])
+    await f.memberships.createFirstMember({ scopeId: s, userId: owner })
+    const input = { actor: actor(owner), scopeId: s, userId: target }
+    await f.memberships.add({ ...input, role: 'admin' })
+    const start = Promise.withResolvers<void>()
+    const attempts = [
+      () => f.memberships.transferOwnership({ actor: actor(owner), scopeId: s, toUserId: target }),
+      () => f.memberships.changeRole({ ...input, role: 'viewer' }),
+      () => f.memberships.remove(input),
+    ].map(async (operation) => {
+      await start.promise
+      return codeOf(operation())
+    })
+    start.resolve()
+    const actual = await Promise.all(attempts)
+    const protectedOwner = 'E_ACCESS_CONTROL_OWNER_PROTECTED'
+    const missing = 'E_ACCESS_CONTROL_NOT_A_MEMBER'
     const serialHistories = [
-      ['resolved', 'E_ACCESS_CONTROL_OWNER_PROTECTED', 'E_ACCESS_CONTROL_OWNER_PROTECTED'],
-      ['resolved', 'resolved', 'E_ACCESS_CONTROL_OWNER_PROTECTED'],
-      ['E_ACCESS_CONTROL_NOT_A_MEMBER', 'resolved', 'E_ACCESS_CONTROL_NOT_A_MEMBER'],
-      ['E_ACCESS_CONTROL_NOT_A_MEMBER', 'E_ACCESS_CONTROL_NOT_A_MEMBER', 'resolved'],
+      ['resolved', protectedOwner, protectedOwner],
+      ['resolved', 'resolved', protectedOwner],
+      [missing, 'resolved', 'resolved'],
+      [missing, missing, 'resolved'],
     ]
-    assert.isTrue(
-      serialHistories.some((expected) =>
-        expected.every((outcome, index) => actual[index] === outcome)
-      ),
-      actual.join(', ')
-    )
+    assert.deepInclude(serialHistories, actual)
     const rows = await f.rows(s)
     const owners = rows.filter((row) => row.role === 'owner' && row.status === 'active')
     assert.lengthOf(owners, 1)
-    assert.equal(owners[0].user_id, transfer === 'resolved' ? a : o)
+    const transferred = actual[0] === 'resolved'
+    assert.equal(owners[0].user_id, transferred ? target : owner)
+    assert.lengthOf(rows, transferred ? 2 : 1)
+    if (transferred) assert.equal(rows.find((row) => row.user_id === owner)?.role, 'admin')
   })
 
   test('fixed-seed role, status, removal, and ownership transitions preserve their invariants', async ({

@@ -282,75 +282,26 @@ test.group('memberships: ordinary operations (spec 5.2)', (group) => {
     assert.lengthOf(f.changes, 2)
   })
 
-  test('peer, higher-role, and self refusals preserve membership rows', async ({ assert }) => {
+  test('refusals for missing authority, protected owners and self-management preserve rows and events', async ({
+    assert,
+  }) => {
     const before = await f.rows(scope)
-    const refused = [
-      codeOf(
-        f.memberships.changeRole({
-          actor: actor(editor),
-          scopeId: scope,
-          userId: viewer,
-          role: 'editor',
-        })
-      ),
-      codeOf(
-        f.memberships.changeRole({
-          actor: actor(admin),
-          scopeId: scope,
-          userId: owner,
-          role: 'viewer',
-        })
-      ),
-      codeOf(
-        f.memberships.changeRole({
-          actor: actor(admin),
-          scopeId: scope,
-          userId: admin,
-          role: 'viewer',
-        })
-      ),
-      codeOf(
-        f.memberships.setStatus({
-          actor: actor(editor),
-          scopeId: scope,
-          userId: viewer,
-          status: 'suspended',
-        })
-      ),
-      codeOf(
-        f.memberships.setStatus({
-          actor: actor(admin),
-          scopeId: scope,
-          userId: owner,
-          status: 'suspended',
-        })
-      ),
-      codeOf(
-        f.memberships.setStatus({
-          actor: actor(admin),
-          scopeId: scope,
-          userId: admin,
-          status: 'suspended',
-        })
-      ),
-      codeOf(f.memberships.remove({ actor: actor(editor), scopeId: scope, userId: viewer })),
-      codeOf(f.memberships.remove({ actor: actor(admin), scopeId: scope, userId: owner })),
-      codeOf(f.memberships.remove({ actor: actor(admin), scopeId: scope, userId: admin })),
-    ]
-
-    assert.deepEqual(await Promise.all(refused), [
-      'E_ACCESS_CONTROL_FORBIDDEN',
-      'E_ACCESS_CONTROL_OWNER_PROTECTED',
-      'E_ACCESS_CONTROL_SELF_MANAGEMENT',
-      'E_ACCESS_CONTROL_FORBIDDEN',
-      'E_ACCESS_CONTROL_OWNER_PROTECTED',
-      'E_ACCESS_CONTROL_SELF_MANAGEMENT',
-      'E_ACCESS_CONTROL_FORBIDDEN',
-      'E_ACCESS_CONTROL_OWNER_PROTECTED',
-      'E_ACCESS_CONTROL_SELF_MANAGEMENT',
-    ])
-    assert.deepEqual(await f.rows(scope), before)
-    assert.isEmpty(f.changes)
+    for (const { manager, target, code } of [
+      { manager: editor, target: viewer, code: 'E_ACCESS_CONTROL_FORBIDDEN' },
+      { manager: admin, target: owner, code: 'E_ACCESS_CONTROL_OWNER_PROTECTED' },
+      { manager: admin, target: admin, code: 'E_ACCESS_CONTROL_SELF_MANAGEMENT' },
+    ]) {
+      const input = { actor: actor(manager), scopeId: scope, userId: target }
+      for (const operation of [
+        () => f.memberships.changeRole({ ...input, role: 'editor' }),
+        () => f.memberships.setStatus({ ...input, status: 'suspended' }),
+        () => f.memberships.remove(input),
+      ]) {
+        assert.equal(await codeOf(operation()), code)
+        assert.deepEqual(await f.rows(scope), before)
+        assert.isEmpty(f.changes)
+      }
+    }
   })
 
   test('changeRole: a stored role outside the tuple denies with UNKNOWN_ROLE', async ({
