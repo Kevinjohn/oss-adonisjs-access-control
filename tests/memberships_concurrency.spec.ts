@@ -5,6 +5,19 @@ import type { ScopeKey, Trx, UserKey } from '../src/types.ts'
 
 const actor = (id: number | string) => ({ id })
 
+function makeBarrier(participantCount: number): () => Promise<void> {
+  let arrived = 0
+  let release: () => void = () => undefined
+  const ready = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  return async () => {
+    arrived += 1
+    if (arrived === participantCount) release()
+    await ready
+  }
+}
+
 test.group('memberships: concurrent operations serialise on the locks (spec 4.2)', (group) => {
   let f: MembershipFixture
   group.each.setup(async () => {
@@ -74,6 +87,129 @@ test.group('memberships: concurrent operations serialise on the locks (spec 4.2)
     assert.lengthOf(await owners(), 1)
     const rows = await f.rows(s)
     assert.isTrue(rows.every((row) => ['owner', 'admin'].includes(row.role)))
+  })
+
+  test('barrier-synchronized transfer, demotion, and removal preserve exactly one active owner', async ({
+    assert,
+  }) => {
+    const s = await f.createScope()
+    const [o, a, b] = await Promise.all([f.createUser(), f.createUser(), f.createUser()])
+    await f.memberships.createFirstMember({ scopeId: s, userId: o })
+    await f.memberships.add({ actor: actor(o), scopeId: s, userId: a, role: 'admin' })
+    await f.memberships.add({ actor: actor(o), scopeId: s, userId: b, role: 'admin' })
+    const meet = makeBarrier(3)
+    const outcomes = await Promise.all([
+      (async () => {
+        await meet()
+        return codeOf(f.memberships.transferOwnership({ actor: actor(o), scopeId: s, toUserId: a }))
+      })(),
+      (async () => {
+        await meet()
+        return codeOf(
+          f.memberships.changeRole({ actor: actor(o), scopeId: s, userId: a, role: 'viewer' })
+        )
+      })(),
+      (async () => {
+        await meet()
+        return codeOf(f.memberships.remove({ actor: actor(o), scopeId: s, userId: a }))
+      })(),
+    ])
+
+    const resolvedCount = outcomes.filter((outcome) => outcome === 'resolved').length
+    assert.isAtLeast(resolvedCount, 1)
+    assert.isAtMost(resolvedCount, 2)
+    assert.isTrue(
+      outcomes.every((outcome) =>
+        [
+          'resolved',
+          'E_ACCESS_CONTROL_FORBIDDEN',
+          'E_ACCESS_CONTROL_INVALID_INPUT',
+          'E_ACCESS_CONTROL_NOT_A_MEMBER',
+          'E_ACCESS_CONTROL_OWNER_PROTECTED',
+          'E_ACCESS_CONTROL_SELF_MANAGEMENT',
+        ].includes(outcome)
+      ),
+      outcomes.join(', ')
+    )
+    const rows = await f.rows(s)
+    const owners = rows.filter((row) => row.role === 'owner' && row.status === 'active')
+    assert.lengthOf(owners, 1)
+    assert.isTrue(rows.some((row) => row.user_id === o || row.user_id === a))
+  })
+
+  test('fixed-seed role and ownership transitions keep one active owner after every operation', async ({
+    assert,
+  }) => {
+    const seed = 0x5eed1234
+    let state = seed
+    const next = (limit: number) => {
+      state = (Math.imul(state, 1_664_525) + 1_013_904_223) >>> 0
+      return state % limit
+    }
+    const s = await f.createScope()
+    const users = await Promise.all(Array.from({ length: 5 }, () => f.createUser()))
+    await f.memberships.createFirstMember({ scopeId: s, userId: users[0] })
+    for (const userId of users.slice(1))
+      await f.memberships.add({ actor: actor(users[0]), scopeId: s, userId, role: 'admin' })
+
+    for (let step = 0; step < 24; step += 1) {
+      const rows = await f.rows(s)
+      const owner = rows.find((row) => row.role === 'owner' && row.status === 'active')
+      assert.isDefined(owner, `seed ${seed}, step ${step}: owner exists before transition`)
+      const memberRows = rows.filter((row) => row.user_id !== owner.user_id)
+      const target = memberRows[next(memberRows.length)]
+      assert.isDefined(target, `seed ${seed}, step ${step}: transition target exists`)
+
+      switch (next(4)) {
+        case 0:
+          await f.memberships.changeRole({
+            actor: actor(owner.user_id),
+            scopeId: s,
+            userId: target.user_id,
+            role: target.role === 'viewer' ? 'admin' : 'viewer',
+          })
+          break
+        case 1:
+          await f.memberships.setStatus({
+            actor: actor(owner.user_id),
+            scopeId: s,
+            userId: target.user_id,
+            status: target.status === 'active' ? 'suspended' : 'active',
+          })
+          break
+        case 2:
+          await f.memberships.transferOwnership({
+            actor: actor(owner.user_id),
+            scopeId: s,
+            toUserId: target.user_id,
+          })
+          break
+        case 3:
+          if (target.status === 'active') {
+            await f.memberships.setStatus({
+              actor: actor(owner.user_id),
+              scopeId: s,
+              userId: target.user_id,
+              status: 'suspended',
+            })
+          } else {
+            await f.memberships.setStatus({
+              actor: actor(owner.user_id),
+              scopeId: s,
+              userId: target.user_id,
+              status: 'active',
+            })
+          }
+          break
+      }
+
+      const after = await f.rows(s)
+      assert.lengthOf(
+        after.filter((row) => row.role === 'owner' && row.status === 'active'),
+        1,
+        `seed ${seed}, step ${step}: exactly one active owner remains`
+      )
+    }
   })
 })
 
