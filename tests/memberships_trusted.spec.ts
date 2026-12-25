@@ -471,9 +471,14 @@ test.group('memberships: trusted operations (spec 5.3 to 5.6)', (group) => {
     const s = await f.createScope()
     const o = await f.createUser()
     await f.memberships.createFirstMember({ scopeId: s, userId: o })
-    await assert.rejects(() => f.db.from(f.names.scope).where('id', s).delete())
-    await assert.rejects(() => f.db.from(f.names.users).where('id', o).delete())
-    assert.isNotNull(await f.memberships.find(s, o))
+    const violation = {
+      sqlite: { code: 'SQLITE_CONSTRAINT_TRIGGER', message: /FOREIGN KEY constraint failed/i },
+      pg: { code: '23503' },
+      mysql: { code: 'ER_ROW_IS_REFERENCED_2' },
+    }[f.engine]
+    await rejects(async () => f.db.from(f.names.scope).where('id', s).delete(), violation)
+    await rejects(async () => f.db.from(f.names.users).where('id', o).delete(), violation)
+    assert.deepInclude(await f.memberships.find(s, o), { role: 'owner', status: 'active' })
   })
 
   test('removeAllForScope: one scope_deleted event per membership, then the scope row deletes', async ({
