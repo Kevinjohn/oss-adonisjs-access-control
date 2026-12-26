@@ -377,16 +377,22 @@ test.group('locks: key types and custom tables', () => {
       const o = await f.createUser()
       await f.memberships.createFirstMember({ scopeId: s, userId: o })
       const now = f.runner.sqlTimestamp(f.db.connection())
-      await assert.rejects(() =>
-        f.db.table(f.names.memberships).insert({
-          scope_id: s,
-          user_id: o,
-          role: 'viewer',
-          status: 'active',
-          created_at: now,
-          updated_at: now,
-        })
-      )
+      const violation = {
+        sqlite: 'SQLITE_CONSTRAINT_UNIQUE',
+        pg: '23505',
+        mysql: 'ER_DUP_ENTRY',
+      }[f.engine]
+      const duplicate = f.db.table(f.names.memberships).insert({
+        scope_id: s,
+        user_id: o,
+        role: 'viewer',
+        status: 'active',
+        created_at: now,
+        updated_at: now,
+      })
+      assert.equal(await codeOf(duplicate), violation)
+      assert.lengthOf(await f.rows(s), 1)
+      assert.deepInclude(await f.memberships.find(s, o), { role: 'owner', status: 'active' })
     } finally {
       await f.cleanup()
     }

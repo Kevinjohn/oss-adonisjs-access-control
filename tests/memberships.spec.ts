@@ -282,6 +282,28 @@ test.group('memberships: ordinary operations (spec 5.2)', (group) => {
     assert.lengthOf(f.changes, 2)
   })
 
+  test('refusals for missing authority, protected owners and self-management preserve rows and events', async ({
+    assert,
+  }) => {
+    const before = await f.rows(scope)
+    for (const { manager, target, code } of [
+      { manager: editor, target: viewer, code: 'E_ACCESS_CONTROL_FORBIDDEN' },
+      { manager: admin, target: owner, code: 'E_ACCESS_CONTROL_OWNER_PROTECTED' },
+      { manager: admin, target: admin, code: 'E_ACCESS_CONTROL_SELF_MANAGEMENT' },
+    ]) {
+      const input = { actor: actor(manager), scopeId: scope, userId: target }
+      for (const operation of [
+        () => f.memberships.changeRole({ ...input, role: 'editor' }),
+        () => f.memberships.setStatus({ ...input, status: 'suspended' }),
+        () => f.memberships.remove(input),
+      ]) {
+        assert.equal(await codeOf(operation()), code)
+        assert.deepEqual(await f.rows(scope), before)
+        assert.isEmpty(f.changes)
+      }
+    }
+  })
+
   test('changeRole: a stored role outside the tuple denies with UNKNOWN_ROLE', async ({
     assert,
   }) => {

@@ -75,6 +75,187 @@ test.group('memberships: concurrent operations serialise on the locks (spec 4.2)
     const rows = await f.rows(s)
     assert.isTrue(rows.every((row) => ['owner', 'admin'].includes(row.role)))
   })
+
+  test('barrier-synchronized transfer, demotion, and removal preserve exactly one active owner', async ({
+    assert,
+  }) => {
+    const s = await f.createScope()
+    const [owner, target] = await Promise.all([f.createUser(), f.createUser()])
+    await f.memberships.createFirstMember({ scopeId: s, userId: owner })
+    const input = { actor: actor(owner), scopeId: s, userId: target }
+    await f.memberships.add({ ...input, role: 'admin' })
+    const operations = [
+      () => f.memberships.transferOwnership({ actor: actor(owner), scopeId: s, toUserId: target }),
+      () => f.memberships.changeRole({ ...input, role: 'viewer' }),
+      () => f.memberships.remove(input),
+    ]
+    const actual: string[] = []
+    if (testEngine === 'pg') {
+      const blocker = await f.db.transaction()
+      const attempts: Promise<string>[] = []
+      try {
+        await f.runner.lockRow(blocker, f.names.scope, s)
+        attempts.push(...operations.map((operation) => codeOf(operation())))
+        const deadline = Date.now() + 5_000
+        while (true) {
+          const result = await blocker.rawQuery(
+            `with recursive blocked(pid) as (
+               select pg_backend_pid()
+               union
+               select waiting.pid
+                 from pg_locks as waiting
+                 join blocked as blocker on blocker.pid = any(pg_blocking_pids(waiting.pid))
+                where not waiting.granted
+             )
+             select count(*)::int as count from blocked where pid <> pg_backend_pid()`
+          )
+          const waiting = Number(result.rows[0]?.count ?? 0)
+          if (waiting === operations.length) break
+          if (Date.now() >= deadline)
+            throw new Error(
+              `Expected ${operations.length} operations queued on ${f.names.scope}; saw ${waiting}`
+            )
+          await new Promise<void>((resolve) => setImmediate(resolve))
+        }
+        await blocker.commit()
+      } finally {
+        if (!blocker.isCompleted) await blocker.rollback()
+        actual.push(...(await Promise.all(attempts)))
+      }
+    } else {
+      const start = Promise.withResolvers<void>()
+      const attempts = operations.map(async (operation) => {
+        await start.promise
+        return codeOf(operation())
+      })
+      start.resolve()
+      actual.push(...(await Promise.all(attempts)))
+    }
+    const protectedOwner = 'E_ACCESS_CONTROL_OWNER_PROTECTED'
+    const missing = 'E_ACCESS_CONTROL_NOT_A_MEMBER'
+    const serialHistories = [
+      ['resolved', protectedOwner, protectedOwner],
+      ['resolved', 'resolved', protectedOwner],
+      [missing, 'resolved', 'resolved'],
+      [missing, missing, 'resolved'],
+    ]
+    assert.deepInclude(serialHistories, actual)
+    const rows = await f.rows(s)
+    const owners = rows.filter((row) => row.role === 'owner' && row.status === 'active')
+    assert.lengthOf(owners, 1)
+    const transferred = actual[0] === 'resolved'
+    assert.equal(owners[0].user_id, transferred ? target : owner)
+    assert.lengthOf(rows, transferred ? 2 : 1)
+    if (transferred) assert.equal(rows.find((row) => row.user_id === owner)?.role, 'admin')
+  })
+
+  test(
+    'fixed-seed role, status, removal, and ownership transitions preserve their invariants (seed {$self})'
+  )
+    .with([0x5eed1234, 0x1badb002, 0xdecafbad])
+    .run(async ({ assert }, seed) => {
+      let state = seed
+      const next = () => {
+        state = (Math.imul(state, 1_664_525) + 1_013_904_223) >>> 0
+        return state
+      }
+      const families: Array<'changeRole' | 'setStatus' | 'transferOwnership' | 'remove'> = [
+        'changeRole',
+        'setStatus',
+        'transferOwnership',
+        'remove',
+      ]
+      for (let index = families.length - 1; index > 0; index -= 1) {
+        const target = next() >>> 16
+        const swapIndex = target % (index + 1)
+        ;[families[index], families[swapIndex]] = [families[swapIndex], families[index]]
+      }
+      const familyCounts = new Map<(typeof families)[number], number>(
+        families.map((name) => [name, 0])
+      )
+      const s = await f.createScope()
+      const users = await Promise.all(Array.from({ length: 5 }, () => f.createUser()))
+      await f.memberships.createFirstMember({ scopeId: s, userId: users[0] })
+      for (const userId of users.slice(1))
+        await f.memberships.add({ actor: actor(users[0]), scopeId: s, userId, role: 'admin' })
+
+      let activeOwnerId = users[0]
+      for (let step = 0; step < 24; step += 1) {
+        const rows = await f.rows(s)
+        const owner = rows.find((row) => row.user_id === activeOwnerId)
+        assert.deepInclude(owner, { role: 'owner', status: 'active' }, `seed ${seed}, step ${step}`)
+        const family = families[step % families.length]
+        familyCounts.set(family, (familyCounts.get(family) ?? 0) + 1)
+        const eligible = rows.filter(
+          (row) =>
+            row.user_id !== activeOwnerId && (family === 'setStatus' || row.status === 'active')
+        )
+        const target = eligible[(next() >>> 16) % eligible.length]
+        assert.isDefined(target, `seed ${seed}, step ${step}: eligible target exists for ${family}`)
+
+        if (family === 'changeRole') {
+          const nextRole = target.role === 'viewer' ? 'admin' : 'viewer'
+          await f.memberships.changeRole({
+            actor: actor(activeOwnerId),
+            scopeId: s,
+            userId: target.user_id,
+            role: nextRole,
+          })
+          const changed = await f.memberships.find(s, target.user_id)
+          assert.equal(changed?.role, nextRole)
+        } else if (family === 'setStatus') {
+          const nextStatus = target.status === 'active' ? 'suspended' : 'active'
+          await f.memberships.setStatus({
+            actor: actor(activeOwnerId),
+            scopeId: s,
+            userId: target.user_id,
+            status: nextStatus,
+          })
+          const changed = await f.memberships.find(s, target.user_id)
+          assert.equal(changed?.status, nextStatus)
+        } else if (family === 'transferOwnership') {
+          const previousOwnerId = activeOwnerId
+          await f.memberships.transferOwnership({
+            actor: actor(previousOwnerId),
+            scopeId: s,
+            toUserId: target.user_id,
+          })
+          activeOwnerId = target.user_id
+          const promoted = await f.memberships.find(s, activeOwnerId)
+          assert.deepInclude(promoted, {
+            role: 'owner',
+            status: 'active',
+          })
+          const demoted = await f.memberships.find(s, previousOwnerId)
+          assert.equal(demoted?.role, 'admin')
+        } else {
+          await f.memberships.remove({
+            actor: actor(activeOwnerId),
+            scopeId: s,
+            userId: target.user_id,
+          })
+          assert.isNull(await f.memberships.find(s, target.user_id))
+          await f.memberships.add({
+            actor: actor(activeOwnerId),
+            scopeId: s,
+            userId: target.user_id,
+            role: 'admin',
+          })
+          assert.deepInclude(await f.memberships.find(s, target.user_id), {
+            role: 'admin',
+            status: 'active',
+          })
+        }
+
+        const after = await f.rows(s)
+        const owners = after.filter((row) => row.role === 'owner' && row.status === 'active')
+        assert.lengthOf(owners, 1, `seed ${seed}, step ${step}: exactly one active owner remains`)
+        assert.equal(owners[0].user_id, activeOwnerId, `seed ${seed}, step ${step}: owner identity`)
+      }
+
+      for (const family of families)
+        assert.equal(familyCounts.get(family), 6, `seed ${seed}: ${family}`)
+    })
 })
 
 test.group('memberships: locked reads see later commits (spec 4.2)', (group) => {
