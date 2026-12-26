@@ -12,8 +12,9 @@ As a signed-in account holder, I want to see my memberships so that I can choose
 ## Acceptance criteria
 
 - The returned memberships include scope ID, user ID, role, status and timestamps for that user, including suspended memberships, ordered by creation instant then `id`. SQLite compares `created_at` using its normalized instant.
+- `MembershipService.listScopesForUser({ userId, status?, role?, permission?, trx? })` returns matching `ScopeKey[]` sorted in ascending `String(key)` code-unit order, defaulting to `status: 'active'` and validating `status`, `role` and `permission`.
 - Host uses the effective authenticated account ID, not a user ID supplied by an untrusted client.
-- This list read does not authorize scope access; the destination route still runs account middleware, scope middleware and Bouncer.
+- These list reads do not authorize scope access; the destination route still runs account middleware, scope middleware and Bouncer.
 
 ## User flow
 

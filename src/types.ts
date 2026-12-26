@@ -12,6 +12,7 @@ export type {
   LeaveInput,
   TransferOwnershipInput,
   ListForScopeInput,
+  ListScopesForUserInput,
   AuthorizeInput,
   CreateFirstMemberInput,
   AcceptInvitationInput,

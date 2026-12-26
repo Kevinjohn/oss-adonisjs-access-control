@@ -2,7 +2,10 @@ import type { MembershipService as Service } from './memberships.ts'
 import type { Actor, MembershipStatus, ScopeKey, Trx, UserKey } from './types.ts'
 
 /** The membership service attached to the application’s AccessControl instance. */
-export type MembershipService<Role extends string = string> = Service<Role>
+export type MembershipService<
+  Role extends string = string,
+  Permission extends string = string,
+> = Service<Role, Permission>
 
 /** Input of `add`: the acting member, the scope, the user to add and the role to give. */
 export interface AddMembershipInput {
@@ -55,6 +58,21 @@ export interface ListForScopeInput {
   /** 1 to 100, default 25. */
   limit?: number
   /** Optional: a transaction started and held as `Trx` describes, or the package runs one. */
+  trx?: Trx
+}
+/** Input of `listScopesForUser`: the user and optional status, role and permission filters. */
+export interface ListScopesForUserInput<
+  Role extends string = string,
+  Permission extends string = string,
+> {
+  userId: UserKey
+  /** Filter by membership status. Defaults to `'active'`; `'all'` includes suspended memberships. */
+  status?: MembershipStatus | 'all'
+  /** Keep only memberships with this configured role. */
+  role?: Role
+  /** Keep only memberships whose configured role satisfies this permission key. */
+  permission?: Permission
+  /** Optional: a transaction to read through. */
   trx?: Trx
 }
 /** Input of `authorize`: the scope, the user, the permission key and the caller's transaction. */

@@ -540,6 +540,164 @@ test.group('memberships: ordinary operations (spec 5.2)', (group) => {
     assert.equal(await codeOf(f.memberships.find(scope, 'x')), 'E_ACCESS_CONTROL_INVALID_INPUT')
   })
 
+  test('listScopesForUser filters by status, role and permission in ascending String(key) order', async ({
+    assert,
+  }) => {
+    const extraScopes: Array<number | string> = []
+    for (let i = 0; i < 10; i++) extraScopes.push(await f.createScope())
+    const scopeAdmin = extraScopes[9]
+    const scopeSuspended = extraScopes[1]
+    const scopeHistorical = extraScopes[2]
+
+    // viewer already has active 'viewer' in `scope`.
+    await f.memberships.createFirstMember({ scopeId: scopeAdmin, userId: owner })
+    await f.memberships.add({
+      actor: actor(owner),
+      scopeId: scopeAdmin,
+      userId: viewer,
+      role: 'admin',
+    })
+    await f.memberships.createFirstMember({ scopeId: scopeSuspended, userId: owner })
+    await f.memberships.add({
+      actor: actor(owner),
+      scopeId: scopeSuspended,
+      userId: viewer,
+      role: 'admin',
+    })
+    await f.memberships.setStatus({
+      actor: actor(owner),
+      scopeId: scopeSuspended,
+      userId: viewer,
+      status: 'suspended',
+    })
+    // Insert an active membership with a historical (unconfigured) role.
+    await f.db.table(f.names.memberships).insert({
+      scope_id: scopeHistorical,
+      user_id: viewer,
+      role: 'legacy',
+      status: 'active',
+      created_at: f.runner.sqlTimestamp(f.db),
+      updated_at: f.runner.sqlTimestamp(f.db),
+    })
+
+    const sorted = (...keys: Array<number | string>) =>
+      [...keys].sort((a, b) => (String(a) < String(b) ? -1 : String(a) > String(b) ? 1 : 0))
+
+    // Defaults to active memberships in String(key) code-unit order (e.g. '11' before '2').
+    assert.deepEqual(
+      await f.memberships.listScopesForUser({ userId: viewer }),
+      sorted(scope, scopeAdmin, scopeHistorical)
+    )
+    assert.deepEqual(
+      await f.memberships.listScopesForUser({ userId: viewer, status: 'active' }),
+      sorted(scope, scopeAdmin, scopeHistorical)
+    )
+    assert.deepEqual(
+      await f.memberships.listScopesForUser({ userId: viewer, status: 'suspended' }),
+      [scopeSuspended]
+    )
+    assert.deepEqual(
+      await f.memberships.listScopesForUser({ userId: viewer, status: 'all' }),
+      sorted(scope, scopeAdmin, scopeSuspended, scopeHistorical)
+    )
+
+    // Filter by role and status.
+    assert.deepEqual(await f.memberships.listScopesForUser({ userId: viewer, role: 'admin' }), [
+      scopeAdmin,
+    ])
+    assert.deepEqual(
+      await f.memberships.listScopesForUser({ userId: viewer, status: 'all', role: 'admin' }),
+      sorted(scopeAdmin, scopeSuspended)
+    )
+
+    // Filter by permission (historical unconfigured role never satisfies a permission).
+    assert.deepEqual(
+      await f.memberships.listScopesForUser({
+        userId: viewer,
+        permission: 'invitations:manage',
+      }),
+      [scopeAdmin]
+    )
+    assert.deepEqual(
+      await f.memberships.listScopesForUser({
+        userId: viewer,
+        permission: 'members:list',
+      }),
+      [scopeAdmin]
+    )
+    assert.deepEqual(
+      await f.memberships.listScopesForUser({
+        userId: viewer,
+        status: 'all',
+        role: 'admin',
+        permission: 'invitations:manage',
+      }),
+      sorted(scopeAdmin, scopeSuspended)
+    )
+
+    // Empty for outsider, contradictory role+permission, and respects caller-supplied trx.
+    assert.deepEqual(await f.memberships.listScopesForUser({ userId: outsider }), [])
+    assert.deepEqual(
+      await f.memberships.listScopesForUser({
+        userId: viewer,
+        role: 'editor',
+        permission: 'invitations:manage',
+      }),
+      []
+    )
+    const rollback = new Error('rollback')
+    await assert.rejects(
+      () =>
+        f.runner.transaction(f.db, async (trx) => {
+          await f.memberships.add({
+            actor: actor(owner),
+            scopeId: scopeAdmin,
+            userId: outsider,
+            role: 'editor',
+            trx,
+          })
+          assert.deepEqual(await f.memberships.listScopesForUser({ userId: outsider, trx }), [
+            scopeAdmin,
+          ])
+          throw rollback
+        }),
+      /rollback/
+    )
+    assert.deepEqual(await f.memberships.listScopesForUser({ userId: outsider }), [])
+
+    // Input validation.
+    assert.equal(
+      await codeOf(f.memberships.listScopesForUser({ userId: 'x' })),
+      'E_ACCESS_CONTROL_INVALID_INPUT'
+    )
+    assert.equal(
+      await codeOf(f.memberships.listScopesForUser({ userId: viewer, status: 'deleted' as never })),
+      'E_ACCESS_CONTROL_INVALID_INPUT'
+    )
+    assert.equal(
+      await codeOf(f.memberships.listScopesForUser({ userId: viewer, status: null as never })),
+      'E_ACCESS_CONTROL_INVALID_INPUT'
+    )
+    assert.equal(
+      await codeOf(f.memberships.listScopesForUser({ userId: viewer, role: 'ghost' as never })),
+      'E_ACCESS_CONTROL_UNKNOWN_ROLE'
+    )
+    assert.equal(
+      await codeOf(f.memberships.listScopesForUser({ userId: viewer, role: 42 as never })),
+      'E_ACCESS_CONTROL_INVALID_INPUT'
+    )
+    assert.equal(
+      await codeOf(
+        f.memberships.listScopesForUser({ userId: viewer, permission: 'unknown:perm' as never })
+      ),
+      'E_ACCESS_CONTROL_INVALID_INPUT'
+    )
+    assert.equal(
+      await codeOf(f.memberships.listScopesForUser({ userId: viewer, permission: 42 as never })),
+      'E_ACCESS_CONTROL_INVALID_INPUT'
+    )
+  })
+
   test('listForScope: pages in created_at, id order and needs members:list', async ({ assert }) => {
     const page = await f.memberships.listForScope({ actor: actor(admin), scopeId: scope, limit: 3 })
     assert.deepEqual(

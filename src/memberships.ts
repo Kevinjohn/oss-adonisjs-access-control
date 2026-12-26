@@ -63,6 +63,7 @@ import type {
   LeaveInput,
   TransferOwnershipInput,
   ListForScopeInput,
+  ListScopesForUserInput,
   AuthorizeInput,
   CreateFirstMemberInput,
   AcceptInvitationInput,
@@ -112,7 +113,7 @@ function indexRolesByScope(memberships: Membership[]): Map<ScopeKey, string> {
  * const teams = await memberships.listForUser(42)
  * ```
  */
-export class MembershipService<Role extends string = string> {
+export class MembershipService<Role extends string = string, Permission extends string = string> {
   readonly #access: AccessControl<any, any>
   readonly #db: Database
   readonly #runner: TransactionRunner
@@ -497,6 +498,56 @@ export class MembershipService<Role extends string = string> {
     const normalizedUser = this.#requireUserKey(userId)
     const client = this.#resolveQueryClient(trx)
     return this.#readAll(client, await this.#resolveStoredUserId(client, normalizedUser))
+  }
+
+  /**
+   * Scope IDs where `userId` holds a matching membership, sorted in ascending `String(key)`
+   * code-unit order. Defaults to `'active'` memberships; pass `status: 'suspended'` or `'all'` to
+   * inspect other states. Optional `role` and `permission` narrow to matching configured roles
+   * (historical unconfigured roles never satisfy a `permission` filter). A plain read without locks.
+   *
+   * @example
+   * ```ts
+   * const scopeIds = await memberships.listScopesForUser({
+   *   userId: 42,
+   *   permission: 'invitations:manage',
+   * })
+   * ```
+   */
+  async listScopesForUser(input: ListScopesForUserInput<Role, Permission>): Promise<ScopeKey[]> {
+    const normalizedUser = this.#requireUserKey(input.userId)
+    const status = input.status === undefined ? 'active' : input.status
+    if (status !== 'all' && !isMembershipStatus(status))
+      throw new E_ACCESS_CONTROL_INVALID_INPUT(
+        'access-control: status must be active, suspended or all'
+      )
+    const role = input.role
+    if (role !== undefined) {
+      if (typeof role !== 'string')
+        throw new E_ACCESS_CONTROL_INVALID_INPUT('access-control: role must be a string')
+      if (!this.#roles.includes(role)) throw new E_ACCESS_CONTROL_UNKNOWN_ROLE()
+    }
+    const permission = input.permission
+    if (
+      permission !== undefined &&
+      (typeof permission !== 'string' ||
+        !(this.#access.permissionKeys as readonly string[]).includes(permission))
+    )
+      throw new E_ACCESS_CONTROL_INVALID_INPUT('access-control: unknown permission')
+
+    const client = this.#resolveQueryClient(input.trx)
+    const memberships = await this.#readAll(
+      client,
+      await this.#resolveStoredUserId(client, normalizedUser)
+    )
+    const matched: ScopeKey[] = []
+    for (const membership of memberships) {
+      if (status !== 'all' && membership.status !== status) continue
+      if (role !== undefined && membership.role !== role) continue
+      if (permission !== undefined && !this.#access.can(membership.role, permission)) continue
+      matched.push(membership.scopeId)
+    }
+    return sortUniqueKeys(matched)
   }
 
   /**
