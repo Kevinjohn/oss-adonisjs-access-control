@@ -2,8 +2,17 @@
 
 ## Unreleased
 
+## 0.11.0 - 2026-12-26
+
+### Added
+
 - Add `memberships.listScopesForUser({ userId, status?, role?, permission?, trx? })` to return
   matching scope IDs in ascending `String(key)` order (defaulting to `'active'` memberships).
+
+### Changed
+
+- Require Account Kit 0.18.0 exactly. Upgrade both packages together.
+- Test compatibility with Account Admission 0.11.0.
 
 ## 0.10.6 - 2026-12-24
 
