@@ -51,6 +51,48 @@ test('siteHref maps Markdown links to Astro routes before the static build moves
   )
 })
 
+test('siteHref distinguishes Pages links, repository files and external destinations', async ({
+  assert,
+}) => {
+  const { siteHref } = await import(pathToFileURL(join(repoRoot, 'docs/src/site.mjs')).href)
+  const base = '/oss-adonisjs-access-control/'
+  const repository = 'https://github.com/Kevinjohn/oss-adonisjs-access-control/blob/main/'
+  const fromGuide = (href: string) => siteHref('guide/setup.md', href)
+  assert.equal(fromGuide('../'), base)
+  assert.equal(fromGuide('../README.md'), base)
+  assert.equal(fromGuide('#what-configure-does'), '#what-configure-does')
+  assert.equal(fromGuide('https://adonisjs.com/'), 'https://adonisjs.com/')
+  assert.equal(fromGuide('../../README.md'), repository + 'README.md')
+  assert.equal(
+    fromGuide('../maintainers/verification.md#consumer-process-cleanup'),
+    repository + 'docs/maintainers/verification.md#consumer-process-cleanup'
+  )
+  assert.equal(fromGuide(base + 'favicon.svg'), base + 'favicon.svg')
+  assert.equal(
+    fromGuide('https://kevinjohn.github.io' + base + 'reference/api/'),
+    base + 'reference/api.html'
+  )
+})
+
+test('canonical URLs distinguish the API index, its index module and ordinary guide pages', async ({
+  assert,
+}) => {
+  const { pageId, publicUrl } = await import(
+    pathToFileURL(join(repoRoot, 'docs/src/site.mjs')).href
+  )
+  const home = 'https://kevinjohn.github.io/oss-adonisjs-access-control/'
+  assert.equal(publicUrl({ id: '', filePath: 'README.md' }), home)
+  for (const [filePath, expected] of [
+    ['reference/README.md', 'reference/'],
+    ['reference/api/index.md', 'reference/api/'],
+    ['reference/api/index/index.md', 'reference/api/index/'],
+    ['guide/roles.md', 'guide/roles.html'],
+  ] as const) {
+    assert.equal(publicUrl({ id: pageId(filePath), filePath }), home + expected)
+  }
+  assert.notEqual(pageId('reference/api/index.md'), pageId('reference/api/index/index.md'))
+})
+
 test('every link to this repository on main points at a tracked path', async ({ assert }) => {
   const listed = spawnSync('git', ['ls-files', '-z'], { cwd: repoRoot, encoding: 'utf8' })
   if (listed.status !== 0) throw new Error(listed.stderr)
