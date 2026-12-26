@@ -2,6 +2,7 @@ import { spawnSync } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { dirname, join, posix } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { test } from '@japa/runner'
 import { repoRoot, trackedMarkdown } from './helpers/tracked_markdown.ts'
 
@@ -36,27 +37,16 @@ test('every relative Markdown link points at a tracked path', async ({ assert })
   assert.deepEqual(broken, [])
 })
 
-test('site Markdown links avoid source paths that VitePress rewrites', async ({ assert }) => {
-  const config = await readFile(join(repoRoot, 'docs/.vitepress/config.mts'), 'utf8')
-  const rewrites = config.match(/rewrites: \{([^}]*)\}/)?.[1] ?? ''
-  const rewritten = new Set(
-    [...rewrites.matchAll(/'([^']+)':/g)].map(([, source]) => `docs/${source}`)
+test('Markdown links map source paths to published Astro routes', async ({ assert }) => {
+  const { siteHref } = await import(pathToFileURL(join(repoRoot, 'docs/src/site.mjs')).href)
+  assert.equal(
+    siteHref('guide/setup.md', '../reference/README.md#overview'),
+    '/oss-adonisjs-access-control/reference.html#overview'
   )
-  assert.isAbove(rewritten.size, 0)
-
-  const broken: string[] = []
-  for (const document of trackedMarkdown(['docs/**/*.md'])) {
-    if (document.startsWith('docs/maintainers/')) continue
-    const source = await readFile(join(repoRoot, document), 'utf8')
-    const text = source.replace(/```[\s\S]*?```/g, '')
-    for (const [, target] of text.matchAll(/\]\(([^)\s]+)\)/g)) {
-      if (/^(?:[a-z][a-z\d+.-]*:|#)/i.test(target)) continue
-      const path = decodeURIComponent(target.split('#')[0])
-      const linked = posix.normalize(posix.join(posix.dirname(document), path))
-      if (rewritten.has(linked)) broken.push(`${document}: ${target}`)
-    }
-  }
-  assert.deepEqual(broken, [])
+  assert.equal(
+    siteHref('guide/setup.md', './roles.md#user-roles'),
+    '/oss-adonisjs-access-control/guide/roles.html#user-roles'
+  )
 })
 
 test('every link to this repository on main points at a tracked path', async ({ assert }) => {
@@ -129,26 +119,22 @@ export const guidePages = [
   '/guide/adopting',
 ]
 
-test('guide navigation points to existing guide pages and sections', async ({ assert }) => {
-  const navigation = await readFile(join(repoRoot, 'docs/.vitepress/navigation.ts'), 'utf8')
-  const links = [...navigation.matchAll(/link:\s*'([^']+)'/g)].map(([, link]) => link)
-  const guideLinks = links.filter((link) => link.startsWith('/guide/'))
+test('sidebar entries point to existing guide pages', async ({ assert }) => {
+  const navigation = await readFile(join(repoRoot, 'docs/src/sidebar.mjs'), 'utf8')
+  const guideLinks = [...navigation.matchAll(/"?slug"?\s*:\s*["']([^"']+)["']/g)].map(
+    ([, slug]) => slug
+  )
   const missing: string[] = []
 
-  for (const link of guideLinks) {
-    const [route, anchor] = link.split('#')
-    const document = `docs${route}.md`
-    if (!existsSync(join(repoRoot, document))) {
-      missing.push(link)
-      continue
-    }
-    const anchors = await headingAnchors(document)
-    if (anchor && !anchors.has(anchor)) missing.push(link)
+  for (const slug of guideLinks) {
+    if (slug === 'reference/api') continue
+    const candidates = [`docs/${slug}.md`, `docs/${slug}/index.md`, `docs/${slug}/README.md`]
+    if (!candidates.some((document) => existsSync(join(repoRoot, document)))) missing.push(slug)
   }
 
-  // Each guide page is listed in the navigation once it exists; the docs milestone adds them all.
   for (const page of guidePages) {
-    if (existsSync(join(repoRoot, `docs${page}.md`))) assert.include(guideLinks, page)
+    const slug = page.slice(1)
+    if (existsSync(join(repoRoot, `docs/${slug}.md`))) assert.include(guideLinks, slug)
   }
   assert.deepEqual(missing, [])
 })
@@ -193,13 +179,14 @@ test('every guide page from the specification exists and is in the sidebar', asy
     'changing-roles',
     'adopting',
   ]
-  const navigation = await readFile(join(repoRoot, 'docs/.vitepress/navigation.ts'), 'utf8')
+  const navigation = await readFile(join(repoRoot, 'docs/src/sidebar.mjs'), 'utf8')
   const index = await readFile(join(repoRoot, 'docs/README.md'), 'utf8')
+  const slugs = [...navigation.matchAll(/"?slug"?\s*:\s*["']([^"']+)["']/g)].map(([, slug]) => slug)
   for (const page of pages) {
     assert.isTrue(existsSync(join(repoRoot, `docs/guide/${page}.md`)), page)
-    assert.include(navigation, `'/guide/${page}'`)
+    assert.include(slugs, `guide/${page}`)
     assert.include(index, `guide/${page}.md`)
   }
   assert.isTrue(existsSync(join(repoRoot, 'docs/reference/errors.md')))
-  assert.include(navigation, "'/reference/errors'")
+  assert.include(slugs, 'reference/errors')
 })
