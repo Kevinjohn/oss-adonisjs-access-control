@@ -1,5 +1,4 @@
 import { test } from '@japa/runner'
-import { locksRows } from './helpers/database.ts'
 import { defineAccessControl } from '../index.ts'
 import { isCanonicalKey } from '../src/keys.ts'
 import { haveSameKeys, sortUniqueKeys } from '../src/locks.ts'
@@ -273,10 +272,6 @@ test.group('locks: order and scope existence (spec 4.2)', (group) => {
     const s = await f.createScope()
     const u = await f.createUser()
     await f.memberships.createFirstMember({ scopeId: s, userId: u })
-    if (!locksRows) {
-      assert.isTrue(true)
-      return
-    }
     let release!: () => void
     const released = new Promise<void>((resolve) => (release = resolve))
     const holder = f.runner.transaction(f.db, async (trx) => {
@@ -298,7 +293,7 @@ test.group('locks: order and scope existence (spec 4.2)', (group) => {
     release()
     await holder
     assert.equal(code, f.engine === 'pg' ? '55P03' : 'ER_LOCK_NOWAIT')
-  })
+  }).tags(['@row-locks'])
 })
 
 test.group('locks: key types and custom tables', () => {
