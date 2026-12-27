@@ -13,10 +13,10 @@ line under [Deviations](#deviations) saying why.
 Releases are distributed as GitHub prereleases with a packed tarball. Before dispatching the
 main-only `release` workflow, run Code Conventions `release-readiness.yml` on `main` with this
 repository's short slug in `candidates`; wait for success and pass its numeric run ID as
-`readiness_run`. The package repository's `RELEASE_EVIDENCE_READ` secret must contain a token with
-Actions:read access to Code Conventions only. The release gate checks the tag and dated changelog,
-reuses the exact candidate archive and verifies the release asset. See [releasing](releasing.md)
-for the complete procedure and local dry-run command.
+`readiness_run`. No cross-repository secret is required: the release gate verifies the public
+attested evidence bundle from Code Conventions, checks the tag and dated changelog, reuses the exact
+candidate archive and verifies the release asset. See [releasing](releasing.md) for the complete
+procedure and local dry-run command.
 
 Account Kit is pinned to its supported release. The dev dependency and the example consumer
 install that release archive. Update the URL and peer version together. `bin/release_check.sh`

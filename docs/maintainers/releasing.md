@@ -18,8 +18,8 @@
 5. Before dispatching `release`, run the Code Conventions `release-readiness.yml` workflow on
    `main`. Set its `candidates` input to `oss-adonisjs-access-control`, or to the comma-separated
    repository slugs for the complete release set. Add optional unpublished-consumer proposals in
-   `proposals`. Wait for the workflow to succeed. This repository needs a `RELEASE_EVIDENCE_READ`
-   secret containing a token with Actions:read access to Code Conventions only.
+   `proposals`. Wait for the workflow to succeed. No cross-repository secret is needed; the gate
+   fetches and verifies the public build-provenance-attested evidence bundle automatically.
 6. Run Actions → release → Run workflow on `main` and set the required numeric `readiness_run`
    input to the successful readiness run ID. The release workflow reuses the exact candidate archive
    from that run and verifies the tag and release asset; it does not repack a different candidate.
