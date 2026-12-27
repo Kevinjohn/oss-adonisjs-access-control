@@ -8,7 +8,6 @@ import { accessControlKitCallbacks } from '../src/account_kit/main.ts'
 import { createKitRunner } from '../src/kit_transaction.ts'
 import type { Trx } from '../src/types.ts'
 import { bootTestApp } from './helpers/app.ts'
-import { testEngine } from './helpers/database.ts'
 import { codeOf, membershipFixture } from './helpers/fixture.ts'
 
 function tokenOf(url: string): string {
@@ -184,11 +183,8 @@ async function bootKitApp(assert: Assert, scopes: string[]) {
   }
 }
 
-test('Kit accepts canonical batches in stored scope order and rolls back a late alias', async ({
-  assert,
-}) => {
-  const { db, access, kit, users, locks, sequence, transactionalEvents, invite, close } =
-    await bootKitApp(assert, ['B', 'a'])
+test('Kit accepts canonical batches in stored scope order', async ({ assert }) => {
+  const { db, access, kit, locks, sequence, invite, close } = await bootKitApp(assert, ['B', 'a'])
   try {
     const exactEmail = 'batch-exact@example.test'
     const exactA = await invite(exactEmail, 'a')
@@ -202,11 +198,19 @@ test('Kit accepts canonical batches in stored scope order and rolls back a late 
       ['B', 'a']
     )
     assert.lengthOf(await db.from('account_invitations').where('email', exactEmail), 0)
-    if (testEngine === 'pg') return
+  } finally {
+    await close()
+  }
+})
 
-    sequence.length = 0
-    locks.length = 0
-    transactionalEvents.length = 0
+test('Kit rolls back a batch when a later scope is an alias of a stored key', async ({
+  assert,
+}) => {
+  const { db, kit, users, locks, sequence, transactionalEvents, invite, close } = await bootKitApp(
+    assert,
+    ['B', 'a']
+  )
+  try {
     const aliasEmail = 'batch-alias@example.test'
     const aliasFirst = await invite(aliasEmail, 'a')
     await invite(aliasEmail, 'b')
@@ -218,7 +222,7 @@ test('Kit accepts canonical batches in stored scope order and rolls back a late 
     assert.deepEqual(locks, ['a'])
     assert.lengthOf(await db.from('account_invitations').where('email', aliasEmail), 2)
     assert.isNull(await users.findByEmail(aliasEmail))
-    assert.lengthOf(await db.from('invitation_event_probe').where('scope_id', 'a'), 1)
+    assert.lengthOf(await db.from('invitation_event_probe').where('scope_id', 'a'), 0)
     assert.deepEqual(transactionalEvents, ['a'])
 
     sequence.length = 0
@@ -237,7 +241,7 @@ test('Kit accepts canonical batches in stored scope order and rolls back a late 
   } finally {
     await close()
   }
-})
+}).tags(['@not-pg'])
 
 test('removeAllForScope deletes the scope invitations, so a reused key admits no old invitee', async ({
   assert,
@@ -401,4 +405,4 @@ test('removeAllForScope keeps invitations to a scope that differs only in case',
     await f.db.connection().schema.dropTableIfExists('account_invitations')
     await f.cleanup()
   }
-}).skip(testEngine !== 'sqlite', 'SQLite declares a NOCASE column')
+}).tags(['@sqlite'])

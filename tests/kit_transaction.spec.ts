@@ -130,10 +130,6 @@ test.group('kit transaction bridge (spec 0.2)', () => {
     const patient = await testDatabase()
     const runner = createKitRunner(patient.db)
     try {
-      if (patient.engine !== 'sqlite') {
-        assert.isTrue(true)
-        return
-      }
       await assert.rejects(
         () => runner.transaction(patient.db, async () => {}),
         /transaction lock is missing/
@@ -178,19 +174,15 @@ test.group('kit transaction bridge (spec 0.2)', () => {
     } finally {
       await patient.cleanup()
     }
-  })
+  }).tags(['@sqlite'])
 
   test('MySQL: the connection must run in UTC', async ({ assert }) => {
     const database = await testDatabase({ timezone: 'local' })
     const runner = createKitRunner(database.db)
     try {
-      if (database.engine !== 'mysql') {
-        assert.isTrue(true)
-        return
-      }
       await assert.rejects(() => runner.transaction(database.db, async () => {}), /timezone: 'Z'/)
     } finally {
       await database.cleanup()
     }
-  })
+  }).tags(['@mysql'])
 })

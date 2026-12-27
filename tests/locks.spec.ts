@@ -1,5 +1,4 @@
 import { test } from '@japa/runner'
-import { locksRows } from './helpers/database.ts'
 import { defineAccessControl } from '../index.ts'
 import { isCanonicalKey } from '../src/keys.ts'
 import { haveSameKeys, sortUniqueKeys } from '../src/locks.ts'
@@ -273,10 +272,6 @@ test.group('locks: order and scope existence (spec 4.2)', (group) => {
     const s = await f.createScope()
     const u = await f.createUser()
     await f.memberships.createFirstMember({ scopeId: s, userId: u })
-    if (!locksRows) {
-      assert.isTrue(true)
-      return
-    }
     let release!: () => void
     const released = new Promise<void>((resolve) => (release = resolve))
     const holder = f.runner.transaction(f.db, async (trx) => {
@@ -298,7 +293,7 @@ test.group('locks: order and scope existence (spec 4.2)', (group) => {
     release()
     await holder
     assert.equal(code, f.engine === 'pg' ? '55P03' : 'ER_LOCK_NOWAIT')
-  })
+  }).tags(['@row-locks'])
 })
 
 test.group('locks: key types and custom tables', () => {
@@ -439,7 +434,6 @@ test.group('keys: case-insensitive string keys (MySQL default collation)', () =>
   }) => {
     const f = await membershipFixture({ keyType: 'string', caseInsensitiveKeys: true })
     try {
-      if (!f.caseInsensitiveKeys) return
       const upper = (key: number | string) => String(key).toUpperCase()
       const scope = await f.createScope()
       const [owner, other, third] = await Promise.all([
@@ -543,7 +537,7 @@ test.group('keys: case-insensitive string keys (MySQL default collation)', () =>
     } finally {
       await f.cleanup()
     }
-  })
+  }).tags(['@not-pg'])
 })
 
 test('case-sensitive string parents keep distinct spellings and historical roles readable', async ({
@@ -551,7 +545,6 @@ test('case-sensitive string parents keep distinct spellings and historical roles
 }) => {
   const f = await membershipFixture({ keyType: 'string' })
   try {
-    if (f.engine === 'mysql') return
     const scope = await f.createScope()
     const owner = await f.createUser()
     await f.memberships.createFirstMember({ scopeId: scope, userId: owner })
@@ -566,4 +559,4 @@ test('case-sensitive string parents keep distinct spellings and historical roles
   } finally {
     await f.cleanup()
   }
-})
+}).tags(['@not-mysql'])

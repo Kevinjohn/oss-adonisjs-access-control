@@ -1,6 +1,5 @@
 import { test } from '@japa/runner'
 import { codeOf, membershipFixture } from './helpers/fixture.ts'
-import { testEngine } from './helpers/database.ts'
 import type { Trx } from '../src/types.ts'
 
 for (const operation of ['add', 'changeRole', 'setStatus', 'grant', 'acceptInvitation'] as const) {
@@ -172,5 +171,5 @@ test.group('membership transaction retries', () => {
     } finally {
       await f.cleanup()
     }
-  }).skip(testEngine === 'pg', 'Case-insensitive fixture keys')
+  }).tags(['@not-pg'])
 })

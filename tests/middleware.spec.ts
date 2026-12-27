@@ -243,7 +243,6 @@ test('scope middleware resolves a route alias through the stored string scope', 
 }) => {
   const f = await membershipFixture({ keyType: 'string', caseInsensitiveKeys: true })
   try {
-    if (!f.caseInsensitiveKeys) return
     const scope = await f.createScope()
     const owner = await f.createUser()
     await f.memberships.createFirstMember({ scopeId: scope, userId: owner })
@@ -253,14 +252,13 @@ test('scope middleware resolves a route alias through the stored string scope', 
   } finally {
     await f.cleanup()
   }
-})
+}).tags(['@not-pg'])
 
 test('generated Bouncer abilities require the stored user ID after scope lookup', async ({
   assert,
 }) => {
   const f = await membershipFixture({ keyType: 'string', caseInsensitiveKeys: true })
   try {
-    if (!f.caseInsensitiveKeys) return
     const scope = await f.createScope()
     const owner = await f.createUser()
     const other = await f.createUser()
@@ -291,7 +289,7 @@ test('generated Bouncer abilities require the stored user ID after scope lookup'
   } finally {
     await f.cleanup()
   }
-})
+}).tags(['@not-pg'])
 
 test('NODE_DEBUG=access-control:scope names the cause of a key refusal without the key', async ({
   assert,
