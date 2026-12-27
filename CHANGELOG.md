@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.11.1 - 2026-12-27
+
+- Require Account Kit 0.18.1 exactly. Upgrade both packages together.
+- Test compatibility with Account Admission 0.12.0.
 - Move the guides and generated API reference to Astro Starlight. The documentation build checks
   local links, assets and heading anchors in the downloadable site.
 
