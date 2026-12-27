@@ -462,7 +462,7 @@ try {
           await run(app, ['typecheck'], `${selected}_${engine}_typecheck`, env)
           const functional = await run(app, ['test'], `${selected}_${engine}_functional`, env)
           const match = functional.match(/(\d+)\s+passed/)
-          if (!match) throw new Error('Missing consumer test pass count')
+          if (!match || Number(match[1]) === 0) throw new Error('Expected passing consumer tests')
           results.push({
             profile: selected,
             database: engine,

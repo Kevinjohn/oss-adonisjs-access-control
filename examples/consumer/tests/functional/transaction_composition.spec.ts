@@ -202,7 +202,7 @@ test.group('transaction composition on SQLite', (group) => {
     assert,
   }) => {
     await changesRoleInsideWithCurrent(assert, 'actor>target')
-  }).tags([actorAfterTarget])
+  }).tags([actorAfterTarget], 'append')
 
   test('rolls back the package write and the session touch when the application throws', async ({
     assert,
