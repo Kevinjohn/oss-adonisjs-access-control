@@ -439,7 +439,6 @@ test.group('keys: case-insensitive string keys (MySQL default collation)', () =>
   }) => {
     const f = await membershipFixture({ keyType: 'string', caseInsensitiveKeys: true })
     try {
-      if (!f.caseInsensitiveKeys) return
       const upper = (key: number | string) => String(key).toUpperCase()
       const scope = await f.createScope()
       const [owner, other, third] = await Promise.all([
@@ -543,7 +542,7 @@ test.group('keys: case-insensitive string keys (MySQL default collation)', () =>
     } finally {
       await f.cleanup()
     }
-  })
+  }).tags(['@not-pg'])
 })
 
 test('case-sensitive string parents keep distinct spellings and historical roles readable', async ({
@@ -551,7 +550,6 @@ test('case-sensitive string parents keep distinct spellings and historical roles
 }) => {
   const f = await membershipFixture({ keyType: 'string' })
   try {
-    if (f.engine === 'mysql') return
     const scope = await f.createScope()
     const owner = await f.createUser()
     await f.memberships.createFirstMember({ scopeId: scope, userId: owner })
@@ -566,4 +564,4 @@ test('case-sensitive string parents keep distinct spellings and historical roles
   } finally {
     await f.cleanup()
   }
-})
+}).tags(['@not-mysql'])

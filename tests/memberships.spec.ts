@@ -1,7 +1,6 @@
 import { rejects } from 'node:assert/strict'
 import { test } from '@japa/runner'
 import { errors } from '../index.ts'
-import { testEngine } from './helpers/database.ts'
 import { codeOf, membershipFixture, type MembershipFixture } from './helpers/fixture.ts'
 
 test.group('memberships: ordinary operations (spec 5.2)', (group) => {
@@ -835,7 +834,7 @@ test.group('memberships: ordinary operations (spec 5.2)', (group) => {
       editorMemberships.map((m) => m.scopeId),
       [other, scope]
     )
-  }).skip(testEngine !== 'sqlite', 'SQLite stores created_at as text')
+  }).tags(['@sqlite'])
 
   test('listForScope pages past a SQLite created_at with more than millisecond digits', async ({
     assert,
@@ -864,7 +863,7 @@ test.group('memberships: ordinary operations (spec 5.2)', (group) => {
       if (!cursor) break
     }
     assert.deepEqual(seen, [owner, admin, editor, viewer])
-  }).skip(testEngine !== 'sqlite', 'SQLite stores created_at as text')
+  }).tags(['@sqlite'])
 
   test('a caller-supplied trx is used and rolls back with the caller', async ({ assert }) => {
     await f.runner

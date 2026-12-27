@@ -429,7 +429,7 @@ test.group('memberships: trusted operations (spec 5.3 to 5.6)', (group) => {
     )
     await f.runner.transaction(f.db, (trx) => f.memberships.prepareAccountDeletion({ userId, trx }))
     assert.deepEqual(f.changes, [])
-  }).skip(testEngine !== 'sqlite', 'SQLite writer lock')
+  }).tags(['@sqlite'])
 
   test('prepareAccountDeletion locks the user row without memberships on every driver', async ({
     assert,

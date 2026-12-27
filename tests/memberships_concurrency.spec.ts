@@ -1,5 +1,5 @@
 import { test } from '@japa/runner'
-import { locksRows, testEngine } from './helpers/database.ts'
+import { testEngine } from './helpers/database.ts'
 import { codeOf, membershipFixture, type MembershipFixture } from './helpers/fixture.ts'
 import type { ScopeKey, Trx, UserKey } from '../src/types.ts'
 
@@ -299,7 +299,7 @@ test.group('memberships: locked reads see later commits (spec 4.2)', (group) => 
     await stale.commit()
     assert.equal(code, 'E_ACCESS_CONTROL_FORBIDDEN')
     assert.lengthOf(await owners(s), 1)
-  }).skip(!locksRows, 'Row-locking engines')
+  }).tags(['@row-locks'])
 
   test('a scope deleted after the snapshot is missing under the scope lock', async ({ assert }) => {
     const { s, o } = await scopeWithOwner()
@@ -310,7 +310,7 @@ test.group('memberships: locked reads see later commits (spec 4.2)', (group) => 
       await codeOf(f.memberships.createFirstMember({ scopeId: empty, userId: u, trx: stale })),
       'E_ACCESS_CONTROL_SCOPE_NOT_FOUND'
     )
-  }).skip(!locksRows, 'Row-locking engines')
+  }).tags(['@row-locks'])
 
   test('identityRoles: a membership committed after the snapshot is a CONFLICT', async ({
     assert,
@@ -325,7 +325,7 @@ test.group('memberships: locked reads see later commits (spec 4.2)', (group) => 
       await codeOf(f.memberships.identityRoles({ actorId: o, targetId: t, trx: stale })),
       'E_ACCESS_CONTROL_CONFLICT'
     )
-  }).skip(testEngine !== 'mysql', 'Only MySQL keeps the older snapshot')
+  }).tags(['@mysql'])
 
   test('assertCanAdministerIdentity: a target membership committed after the snapshot is a CONFLICT', async ({
     assert,
@@ -342,7 +342,7 @@ test.group('memberships: locked reads see later commits (spec 4.2)', (group) => 
       ),
       'E_ACCESS_CONTROL_CONFLICT'
     )
-  }).skip(testEngine !== 'mysql', 'Only MySQL keeps the older snapshot')
+  }).tags(['@mysql'])
 
   test('assertCanAdministerIdentity reads an actor suspension another transaction committed', async ({
     assert,
@@ -359,7 +359,7 @@ test.group('memberships: locked reads see later commits (spec 4.2)', (group) => 
       ),
       'E_ACCESS_CONTROL_FORBIDDEN'
     )
-  }).skip(!locksRows, 'Row-locking engines')
+  }).tags(['@row-locks'])
 
   test('prepareAccountDeletion reads ownership another transaction committed', async ({
     assert,
@@ -374,7 +374,7 @@ test.group('memberships: locked reads see later commits (spec 4.2)', (group) => 
       await codeOf(f.memberships.prepareAccountDeletion({ userId: u, trx: stale })),
       'E_ACCESS_CONTROL_LAST_OWNER'
     )
-  }).skip(!locksRows, 'Row-locking engines')
+  }).tags(['@row-locks'])
 
   test('add reads a user deleted after the snapshot as missing', async ({ assert }) => {
     const { s, o } = await scopeWithOwner()
@@ -387,7 +387,7 @@ test.group('memberships: locked reads see later commits (spec 4.2)', (group) => 
       ),
       'E_ACCESS_CONTROL_USER_NOT_FOUND'
     )
-  }).skip(!locksRows, 'Row-locking engines')
+  }).tags(['@row-locks'])
 
   /** Deletes a scope, with its memberships, outside the stale transaction. */
   async function deleteScope(scopeId: ScopeKey): Promise<void> {
@@ -408,7 +408,7 @@ test.group('memberships: locked reads see later commits (spec 4.2)', (group) => 
       await codeOf(f.memberships.identityRoles({ actorId: o, targetId: t, trx: stale })),
       'E_ACCESS_CONTROL_CONFLICT'
     )
-  }).skip(testEngine !== 'mysql', 'Only MySQL keeps the older snapshot')
+  }).tags(['@mysql'])
 
   test('prepareAccountDeletion: a scope deleted after the snapshot is a CONFLICT', async ({
     assert,
@@ -423,7 +423,7 @@ test.group('memberships: locked reads see later commits (spec 4.2)', (group) => 
       await codeOf(f.memberships.prepareAccountDeletion({ userId: u, trx: stale })),
       'E_ACCESS_CONTROL_CONFLICT'
     )
-  }).skip(testEngine !== 'mysql', 'Only MySQL keeps the older snapshot')
+  }).tags(['@mysql'])
 
   test('removeAllForScope: a member committed after the snapshot is a CONFLICT', async ({
     assert,
@@ -440,7 +440,7 @@ test.group('memberships: locked reads see later commits (spec 4.2)', (group) => 
     await stale.rollback()
     assert.lengthOf(await f.rows(s), 2)
     assert.deepEqual(f.changes, [])
-  }).skip(testEngine !== 'mysql', 'Only MySQL keeps the older snapshot')
+  }).tags(['@mysql'])
 
   test('new teams and members in neighbouring scopes do not deadlock on index gaps', async ({
     assert,
@@ -471,5 +471,5 @@ test.group('memberships: locked reads see later commits (spec 4.2)', (group) => 
       )
     }
     assert.deepEqual([...new Set(results)], ['resolved'])
-  }).skip(!locksRows, 'Row-locking engines')
+  }).tags(['@row-locks'])
 })

@@ -96,12 +96,7 @@ test.group('transaction composition on SQLite', (group) => {
     return attempt.inside.some((s) => s.verb === verb && s.table === table)
   }
 
-  group.tap((t) =>
-    t.skip(
-      process.env.DB_CLIENT !== 'sqlite',
-      'SQLite-only composition; PostgreSQL keeps the row-lock warning'
-    )
-  )
+  group.tap((entry) => entry.tags(['@sqlite'], 'append'))
 
   let f: CompositionFixture
   let observer: TransactionObserver | undefined
@@ -629,12 +624,7 @@ test.group('transaction composition on SQLite', (group) => {
 })
 
 test.group('transaction composition fixture on SQLite', (group) => {
-  group.tap((t) =>
-    t.skip(
-      process.env.DB_CLIENT !== 'sqlite',
-      'SQLite-only composition; PostgreSQL keeps the row-lock warning'
-    )
-  )
+  group.tap((entry) => entry.tags(['@sqlite'], 'append'))
 
   test('removes what it created when its setup fails', async ({ assert, db: tables }) => {
     // Clark's address is taken, so setup fails after the table, the team and two users exist.

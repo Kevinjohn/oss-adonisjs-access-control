@@ -300,7 +300,7 @@ test.group('access-control:doctor (spec 17.2)', (group) => {
         await client.schema.dropTableIfExists(usersTable)
       }
     }
-  }).skip(testEngine !== 'sqlite', 'SQLite reference metadata')
+  }).tags(['@sqlite'])
 
   test('each check reports seeded bad rows with ids only; --scope filters; nothing is written', async ({
     assert,
@@ -563,7 +563,7 @@ test.group('access-control:doctor (spec 17.2)', (group) => {
     } finally {
       await booted.db.from(booted.names.memberships).where('scope_id', scope).delete()
     }
-  }).skip(testEngine !== 'sqlite', 'SQLite stores created_at as given')
+  }).tags(['@sqlite'])
 
   test('owner rows that are not active are reported under suspended_owner', async ({ assert }) => {
     const [alone, shared] = await Promise.all([createScope(), createScope()])

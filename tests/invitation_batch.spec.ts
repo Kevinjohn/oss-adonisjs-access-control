@@ -202,38 +202,38 @@ test('Kit accepts canonical batches in stored scope order and rolls back a late 
       ['B', 'a']
     )
     assert.lengthOf(await db.from('account_invitations').where('email', exactEmail), 0)
-    if (testEngine === 'pg') return
+    if (testEngine !== 'pg') {
+      sequence.length = 0
+      locks.length = 0
+      transactionalEvents.length = 0
+      const aliasEmail = 'batch-alias@example.test'
+      const aliasFirst = await invite(aliasEmail, 'a')
+      await invite(aliasEmail, 'b')
+      assert.equal(
+        await codeOf(kit.invitations.accept({ token: aliasFirst, password: 'strong-password' })),
+        'E_ACCESS_CONTROL_INVALID_INPUT'
+      )
+      assert.deepEqual(sequence, ['a', 'b'])
+      assert.deepEqual(locks, ['a'])
+      assert.lengthOf(await db.from('account_invitations').where('email', aliasEmail), 2)
+      assert.isNull(await users.findByEmail(aliasEmail))
+      assert.lengthOf(await db.from('invitation_event_probe').where('scope_id', 'a'), 1)
+      assert.deepEqual(transactionalEvents, ['a'])
 
-    sequence.length = 0
-    locks.length = 0
-    transactionalEvents.length = 0
-    const aliasEmail = 'batch-alias@example.test'
-    const aliasFirst = await invite(aliasEmail, 'a')
-    await invite(aliasEmail, 'b')
-    assert.equal(
-      await codeOf(kit.invitations.accept({ token: aliasFirst, password: 'strong-password' })),
-      'E_ACCESS_CONTROL_INVALID_INPUT'
-    )
-    assert.deepEqual(sequence, ['a', 'b'])
-    assert.deepEqual(locks, ['a'])
-    assert.lengthOf(await db.from('account_invitations').where('email', aliasEmail), 2)
-    assert.isNull(await users.findByEmail(aliasEmail))
-    assert.lengthOf(await db.from('invitation_event_probe').where('scope_id', 'a'), 1)
-    assert.deepEqual(transactionalEvents, ['a'])
-
-    sequence.length = 0
-    locks.length = 0
-    const earlyEmail = 'batch-early@example.test'
-    const early = await invite(earlyEmail, 'A')
-    await invite(earlyEmail, 'B')
-    assert.equal(
-      await codeOf(kit.invitations.accept({ token: early, password: 'strong-password' })),
-      'E_ACCESS_CONTROL_INVALID_INPUT'
-    )
-    assert.deepEqual(sequence, ['A'])
-    assert.deepEqual(locks, [])
-    assert.lengthOf(await db.from('account_invitations').where('email', earlyEmail), 2)
-    assert.isNull(await users.findByEmail(earlyEmail))
+      sequence.length = 0
+      locks.length = 0
+      const earlyEmail = 'batch-early@example.test'
+      const early = await invite(earlyEmail, 'A')
+      await invite(earlyEmail, 'B')
+      assert.equal(
+        await codeOf(kit.invitations.accept({ token: early, password: 'strong-password' })),
+        'E_ACCESS_CONTROL_INVALID_INPUT'
+      )
+      assert.deepEqual(sequence, ['A'])
+      assert.deepEqual(locks, [])
+      assert.lengthOf(await db.from('account_invitations').where('email', earlyEmail), 2)
+      assert.isNull(await users.findByEmail(earlyEmail))
+    }
   } finally {
     await close()
   }
@@ -401,4 +401,4 @@ test('removeAllForScope keeps invitations to a scope that differs only in case',
     await f.db.connection().schema.dropTableIfExists('account_invitations')
     await f.cleanup()
   }
-}).skip(testEngine !== 'sqlite', 'SQLite declares a NOCASE column')
+}).tags(['@sqlite'])
