@@ -98,7 +98,7 @@ Handle refusals via `errors` (`import { errors } from '@kevinjohn/adonisjs-acces
 
 ## Where to go next
 
-- **Docs site**: [kevinjohn.github.io/oss-adonisjs-access-control](https://kevinjohn.github.io/oss-adonisjs-access-control/) ([getting started](docs/guide/getting-started.md), [setup](docs/guide/setup.md), [Bouncer guide](docs/guide/bouncer.md), [recipes](docs/recipes/index.md), [API reference](docs/reference/README.md)).
+- **Searchable docs**: [kevinjohn.github.io/oss-adonisjs-access-control](https://kevinjohn.github.io/oss-adonisjs-access-control/) ([getting started](docs/guide/getting-started.md), [setup](docs/guide/setup.md), [Bouncer guide](docs/guide/bouncer.md), [recipes](docs/recipes/index.md), [API reference](docs/reference/README.md)).
 - **User stories**: [user-stories/README.md](user-stories/README.md) — source-reviewed role rules,
   membership lifecycles and Mermaid diagrams.
 - **Coding agents**: [README-AGENTS.md](README-AGENTS.md) — package invariants, contracts and source

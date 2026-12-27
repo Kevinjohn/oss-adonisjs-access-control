@@ -18,7 +18,7 @@ unused port when another local cluster is running. For an existing server, set `
 `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD` and `DB_DATABASE`, then run `pnpm quick:test`.
 `pnpm test:mysql` runs the suite with `DB_CLIENT=mysql2` against the `DB_*` server.
 
-For documentation changes, `pnpm docs:build` checks the VitePress site and generated API pages.
+For documentation changes, `pnpm docs:build` checks the Astro Starlight site and generated API pages.
 The documentation specs verify exact tracked Markdown paths, heading anchors, navigation and
 links in packed Markdown. Before dispatching the release workflow, run Code Conventions
 `release-readiness.yml` on `main`, wait for success, and supply its numeric run ID as
@@ -119,8 +119,8 @@ each advisory's conditions. They are not closed by calling the dependency a deve
 - Reassess a supported Lucid release when it removes or patches deepmerge.
 - Reassess supported ESLint, TypeDoc, ts-morph and coverage parent releases when they adopt
   patched minimatch and glob versions; test their actual file selection.
-- Reconsider VitePress only when a compatible stable security path is available or a toolchain
-  migration is separately chosen.
+- Astro Starlight has replaced the VitePress dependency recorded in this snapshot.
+  Review the current lockfile before applying these findings to a new release.
 
 This register creates no upstream issue, subscription or scheduled monitoring. Refresh the audit
 before a release and replace this section with the new dated snapshot.
