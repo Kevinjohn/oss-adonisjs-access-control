@@ -26,9 +26,6 @@ const engines: Record<TestClient, TestEngine> = {
 }
 export const testEngine: TestEngine = engines[testClient()]
 
-/** PostgreSQL and MySQL lock rows; SQLite serialises writers through the kit's lock row. */
-export const locksRows = testEngine !== 'sqlite'
-
 export interface TestDatabase {
   db: Database
   engine: TestEngine
