@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.11.2 - 2026-12-29
+
+- Require Account Kit 0.18.2 exactly. Test with Account Admission 0.12.1.
+- Remove an unused database test flag.
+
 ## 0.11.1 - 2026-12-27
 
 - Require Account Kit 0.18.1 exactly. Upgrade both packages together.
