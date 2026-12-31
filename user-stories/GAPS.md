@@ -38,8 +38,14 @@ The historical-role cleanup paths in the [membership service](../src/memberships
 
 ## Catalogue refresh at 203884b
 
-The previous source-reviewed revision was `c680df9bc02d6a4fda18912b9bf2e7264666687e`. The [current catalogue](README.md) retains all 34 stories. The publishable entries, host routes and Account Kit peer are unchanged across this interval.
+The previous source-reviewed revision was `c680df9bc02d6a4fda18912b9bf2e7264666687e`. The [current catalogue](README.md) retains all 34 stories. This refresh also reconciles the read-only `listScopesForUser` query in US-ACCESS-19 and its filters, validation and key ordering against the current service, guide and tests.
 
 - **Doctor evidence: refreshed.** [US-ACCESS-22](US-ACCESS-22-diagnose-installation.md) links the single-pass [manifest reader](../src/package_root.ts). The named package's manifest supplies the version data, and an unreadable manifest stops the check.
 - **Guide discrepancies: fixed.** The [membership guide](../docs/guide/memberships.md) now records that historical roles yield a null client summary. The [adoption guide](../docs/guide/adopting.md#replacing-a-home-grown-access-layer) preserves host policies that are stricter than the package’s self-operation rules.
 - **Configuration and cleanup: retained.** [Role and schema validation](../src/identifiers.ts) share the same identifier and key-type checks. [Invitation cleanup](../src/kit_invitations.ts) still uses the same table and scope encoding. The existing scope-deletion and specification gaps remain open.
+
+## Catalogue refresh at e26759e
+
+The previous source-reviewed revision was `203884baa19f35f92916bfdbd1cffb25a712de20`; this catalogue baseline is reconciled with `e26759e1bc2fdce4dff2466920d713e87ab60222` (Access Control 0.11.2).
+
+- **CAT-01 — Scope list query: verified.** [US-ACCESS-19](US-ACCESS-19-view-my-memberships.md) includes `MembershipService.listScopesForUser` as a read-only query alongside `listForUser`. Its default active status, `active`/`suspended`/`all` values, role and permission intersections, configured role validation, permission filtering and ascending `String(key)` order match [the service](../src/memberships.ts#L517), [public input type](../src/membership_types.ts#L63), [guide](../docs/guide/memberships.md#raw-reads), and [tests](../tests/memberships.spec.ts#L564). Host identity derivation and route authorization remain explicitly host-owned.
