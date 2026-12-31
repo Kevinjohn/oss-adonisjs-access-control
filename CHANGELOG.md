@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.11.3 - 2026-12-31
+
+- Require Account Kit 0.18.3 exactly and test with Account Admission 0.12.2.
+
 ## 0.11.2 - 2026-12-29
 
 - Require Account Kit 0.18.2 exactly. Test with Account Admission 0.12.1.
