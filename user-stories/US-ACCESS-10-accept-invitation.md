@@ -11,10 +11,10 @@ As an invitee, I want to accept a scoped invitation so that acceptance creates t
 
 ## Acceptance criteria
 
-- The host can call `invitations.inspect({ token })` to display the intended email and role before acceptance. An invalid or expired token yields null. Preview leaves a valid invitation available.
+- The host can call `invitations.inspect({ token })` to display the intended email, role and scope before acceptance. An invalid or expired token yields null. Preview leaves a valid invitation available.
 - Direct acceptance uses Account Kit’s password policy. The host can supply trusted `contextWords` for password screening when configured. A failed password check prevents acceptance.
 - Accepting by token creates the account; a token for an already registered email is refused and no account is created. Matched invitations (social sign-up, activation, confirming password reset) run the same callback after the user row exists, including the new row created by social sign-up.
-- For a scoped invitation, scope must use canonical configured key spelling and, for string keys, match the stored parent spelling exactly; invalid scope is refused. Acceptance honors the stored grant without rechecking the inviter or admission.
+- For a scoped invitation, scope must use canonical configured key spelling and, for string keys, match the stored parent spelling exactly; invalid scope is refused. Kit locks inviter rows before direct account creation. Access Control honors the stored grant without rechecking inviter permissions or admission.
 - For scoped invitations, trusted `acceptInvitation` refuses unknown/owner roles, a deleted scope (`E_ACCESS_CONTROL_SCOPE_NOT_FOUND`), existing membership, and an empty scope when an owner role is configured, otherwise creates membership inside the Account Kit transaction. Any refusal rolls back the whole acceptance: token acceptance and social sign-up leave no new account behind, while activation and a confirming password reset roll back only that step and the existing account stays. A callback failure after membership creation also rolls back the membership, the caller's account transaction changes and invitation-token consumption; after resolving the callback failure, direct acceptance can retry the same link. The rollback restores matched invitations, so every retry of that activation or reset fails the same way while the invalid invitation remains pending. Expiry or operator cleanup can clear that condition. Revocation through [US-ACCESS-24](US-ACCESS-24-revoke-invitation.md) requires authorization while the scope and role still qualify. The optional host callback runs for both scoped and global invitations in that transaction.
 - Global invitation (`scope: null`) does not create team membership. Direct token acceptance returns the account after commit; an acceptance lifecycle follow-up failure can be reported after the account and memberships have committed.
 
@@ -51,13 +51,17 @@ Scope: package behaviour, entered from Account Kit acceptance and matched-invita
 
 ```mermaid
 flowchart TD
-    P["Optional Kit invitations.inspect reads valid token and returns email and role or null"] -.-> K1
-    K1["Kit invitations.accept: validate password and token shape; in transaction check recipient, create account, consume matching invitations and confirm email"] -->|Accepted| A
+    P["Optional Kit invitations.inspect reads valid token and returns email, role and scope or null"] -.-> K1
+    K1["Kit invitations.accept: validate password and token shape; check recipient, lockInviters, create account, consume invitations and verify email in one transaction"] -->|Accepted| A
     K1 -->|Validation or earlier transaction step fails| K3["Kit refuses acceptance before the integration callback"]
     K3 -->|Recipient already registered or email uniqueness collision| R["Kit re-inspects token after rollback and throws EMAIL_ALREADY_REGISTERED if live, INVALID_TOKEN otherwise"]
-    K2["Kit matchInvitation: social sign-up, activation, confirming reset"] --> M{"Invitations enabled and pending matches?"}
+    S1["Social createAccount creates the user and links the provider"] -->|Provider verified the address| M{"matchInvitation enabled with pending matches?"}
+    S2["Activation activateClaim marks the existing address verified"] --> M
+    S3["completePasswordReset stores the password"] -->|First confirmation| S4["Mark the address verified"]
+    S4 --> M
+    S3 -->|Already confirmed| L
     M -->|No| L["Kit continues without calling the hook"]
-    M -->|Yes| P2["matchInvitation consumes matching unexpired rows and reloads user"]
+    M -->|Yes| P2["consumeRows removes live matches and reloads user for applyInvitations"]
     P2 --> A
     A["onInvitationAccepted(user, invitation, trx)"] --> B{"Non-null invitation scope?"}
     B -->|No| C["skip membership creation"]
@@ -75,7 +79,7 @@ flowchart TD
     G --> J{"Direct token acceptance?"}
     J -->|Yes| H["Kit commits then runs acceptance lifecycle follow-ups"]
     H -->|Follow-up fails| Y["Error propagates; acceptance remains committed"]
-    J -->|No| Z["Matching caller owns commit and follow-ups"]
+    J -->|No| Z["Return IDs to social signup, activation or reset for its own commit and follow-ups"]
 ```
 
-**Code references:** [acceptance callback](../src/account_kit_callbacks.ts), [trusted method](../src/memberships.ts), [scope lock](../src/locks.ts), [Kit acceptance and inspection](https://github.com/Kevinjohn/oss-adonisjs-account-kit/blob/2de2db24364ef5bbbd4acd5e842b28fece2358d6/src/invitations.ts), [Kit invitation matching](https://github.com/Kevinjohn/oss-adonisjs-account-kit/blob/2de2db24364ef5bbbd4acd5e842b28fece2358d6/src/invitation_match.ts), [activation](https://github.com/Kevinjohn/oss-adonisjs-account-kit/blob/2de2db24364ef5bbbd4acd5e842b28fece2358d6/src/activation_claim.ts), [password reset](https://github.com/Kevinjohn/oss-adonisjs-account-kit/blob/2de2db24364ef5bbbd4acd5e842b28fece2358d6/src/password_reset.ts), [social account creation](https://github.com/Kevinjohn/oss-adonisjs-account-kit/blob/2de2db24364ef5bbbd4acd5e842b28fece2358d6/src/social_account_creation.ts).
+**Code references:** [acceptance callback](../src/account_kit_callbacks.ts), [trusted method](../src/memberships.ts), [scope lock](../src/locks.ts), [Kit acceptance and inspection](https://github.com/Kevinjohn/oss-adonisjs-account-kit/blob/4deb21c479db1ebfda636298443cd5f1203ee607/src/invitations.ts), [Kit invitation matching](https://github.com/Kevinjohn/oss-adonisjs-account-kit/blob/4deb21c479db1ebfda636298443cd5f1203ee607/src/invitation_match.ts), [activation](https://github.com/Kevinjohn/oss-adonisjs-account-kit/blob/4deb21c479db1ebfda636298443cd5f1203ee607/src/activation_claim.ts), [password reset](https://github.com/Kevinjohn/oss-adonisjs-account-kit/blob/4deb21c479db1ebfda636298443cd5f1203ee607/src/password_reset.ts), [social account creation](https://github.com/Kevinjohn/oss-adonisjs-account-kit/blob/4deb21c479db1ebfda636298443cd5f1203ee607/src/social_account_creation.ts).

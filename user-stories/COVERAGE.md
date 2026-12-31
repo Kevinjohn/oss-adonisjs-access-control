@@ -1,6 +1,6 @@
 # Capability coverage
 
-All 34 stories retain their IDs and paths. Availability reflects source at `203884baa19f35f92916bfdbd1cffb25a712de20` and the host or configuration conditions in each story.
+All 34 stories retain their IDs and paths. Availability reflects source at `e26759e1bc2fdce4dff2466920d713e87ab60222` and the host or configuration conditions in each story.
 
 | Story                                                            | Action                                            | Access                                                                                               | Status   | Catalogue |
 | ---------------------------------------------------------------- | ------------------------------------------------- | ---------------------------------------------------------------------------------------------------- | -------- | --------- |
