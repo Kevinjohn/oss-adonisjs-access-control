@@ -2,11 +2,17 @@
 
 ## Unreleased
 
+## 0.12.0 - 2027-01-01
+
 ### Added
 
 - Add `memberships.listForUsers(userIds, { status?, trx? })` to read the memberships of several
   users at once. It returns a `Map` with an entry for every requested ID. The default `status: 'all'`
   includes suspended memberships; `'active'` leaves them out.
+
+### Changed
+
+- Require Account Kit 0.19.0 exactly and test with Account Admission 0.13.0.
 
 ### Fixed
 
