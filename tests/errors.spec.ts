@@ -1,4 +1,5 @@
 import { Exception } from '@adonisjs/core/exceptions'
+import { HttpContextFactory } from '@adonisjs/core/factories/http'
 import { test } from '@japa/runner'
 import { errors } from '../index.ts'
 import type { AccessControlErrorCode } from '../src/types.ts'
@@ -12,6 +13,9 @@ function fakeContext(i18n?: { t(key: string, data: unknown, fallback: string): s
     },
     header(name: string, value: string) {
       sent.headers[name] = value
+      return response
+    },
+    type(_value: string) {
       return response
     },
     json(body: unknown) {
@@ -78,6 +82,14 @@ test.group('errors: public exception classes (spec 6)', () => {
     assert.equal(error.cause, cause)
     assert.equal(error.code, 'E_ACCESS_CONTROL_INVALID_INPUT')
     assert.equal(error.status, 422)
+  })
+
+  test('handle answers as JSON after another response type was set', async ({ assert }) => {
+    const ctx = new HttpContextFactory().create()
+    ctx.response.type('html')
+    const error = new errors.E_ACCESS_CONTROL_NOT_A_MEMBER()
+    await error.handle(error, ctx)
+    assert.equal(ctx.response.getHeader('content-type'), 'application/json; charset=utf-8')
   })
 
   test('handle writes the status, no-store and the errors body', async ({ assert }) => {

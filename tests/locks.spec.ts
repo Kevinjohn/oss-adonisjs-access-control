@@ -311,6 +311,12 @@ test.group('locks: key types and custom tables', () => {
       })
       assert.equal(upper.userId, u)
       assert.equal(upper.scopeId, s)
+      const spelled = String(u).toUpperCase()
+      const lists = await f.memberships.listForUsers([spelled, u])
+      assert.deepEqual([...lists.keys()], [spelled, u])
+      assert.lengthOf(lists.get(spelled)!, 1)
+      assert.deepEqual(lists.get(spelled), await f.memberships.listForUser(u))
+      assert.deepEqual(lists.get(u), lists.get(spelled))
       assert.equal(
         await codeOf(f.memberships.find(s, 'not-a-uuid')),
         'E_ACCESS_CONTROL_INVALID_INPUT'
@@ -428,7 +434,146 @@ test.group('keys: pure helpers', () => {
   })
 })
 
+/** Runs `work` and returns its result with the number of queries it sent outside a transaction. */
+async function countQueries<T>(f: MembershipFixture, work: () => Promise<T>) {
+  let queries = 0
+  const capture = () => void queries++
+  const client = f.db.connection().getReadClient()
+  client.on('query', capture)
+  try {
+    return { result: await work(), queries }
+  } finally {
+    client.off('query', capture)
+  }
+}
+
+/** An app-owned memberships table on SQLite whose user column ignores case, as on MySQL. */
+async function caseInsensitiveMemberships(f: MembershipFixture, userIds: string[]) {
+  const table = `${f.names.memberships}_app`
+  await f.db.rawQuery(
+    `create table ${table} (id integer primary key, scope_id text, user_id text collate nocase, role text, status text, created_at text, updated_at text)`
+  )
+  const at = '2026-01-01T10:00:00.000Z'
+  await f.db.table(table).insert(
+    userIds.map((userId, index) => ({
+      scope_id: `team_${index}`,
+      user_id: userId,
+      role: 'viewer',
+      status: 'active',
+      created_at: at,
+      updated_at: at,
+    }))
+  )
+  const config = defineAccessControl({ ...f.config.config, membershipsTable: table })
+  return {
+    memberships: config.attach(f.db, f.runner).memberships,
+    drop: () => f.db.rawQuery(`drop table ${table}`),
+  }
+}
+
 test.group('keys: case-insensitive string keys (MySQL default collation)', () => {
+  test('listForUsers matches listForUser for every spelling of a string key', async ({
+    assert,
+  }) => {
+    const f = await membershipFixture({ keyType: 'string', caseInsensitiveKeys: true })
+    try {
+      const scope = await f.createScope()
+      const [owner, other] = [String(await f.createUser()), String(await f.createUser())]
+      await f.memberships.createFirstMember({ scopeId: scope, userId: owner })
+      const users = [owner, owner.toUpperCase(), other, other.toUpperCase(), 'absent']
+      const lists = await f.memberships.listForUsers(users)
+      assert.deepEqual([...lists.keys()], users)
+      for (const userId of users)
+        assert.deepEqual(lists.get(userId), await f.memberships.listForUser(userId))
+      assert.lengthOf(lists.get(owner)!, 1)
+      assert.lengthOf(lists.get(owner.toUpperCase())!, f.caseInsensitiveKeys ? 1 : 0)
+      const count = async (userIds: string[]) => {
+        const { queries } = await countQueries(f, () => f.memberships.listForUsers(userIds))
+        return queries
+      }
+      // One read of the users and one of the memberships, plus one for each other spelling.
+      assert.equal(await count([owner, other]), 2)
+      assert.equal(await count([owner.toUpperCase()]), 3)
+      assert.equal(await count([owner, owner.toUpperCase(), 'absent']), 4)
+      assert.equal(await count([]), 0)
+    } finally {
+      await f.cleanup()
+    }
+  })
+
+  test('listForUsers resolves the spelling of historical rows once', async ({ assert }) => {
+    const f = await membershipFixture({ keyType: 'string', caseInsensitiveKeys: true })
+    try {
+      const user = String(await f.createUser())
+      const spelled = user.toUpperCase()
+      const { memberships, drop } = await caseInsensitiveMemberships(f, [spelled, spelled, user])
+      try {
+        for (const users of [[user], [spelled], [user, spelled]]) {
+          const { result, queries } = await countQueries(f, () => memberships.listForUsers(users))
+          assert.equal(queries, 3)
+          for (const userId of users) {
+            assert.lengthOf(result.get(userId)!, 3)
+            assert.deepEqual(result.get(userId), await memberships.listForUser(userId))
+          }
+        }
+      } finally {
+        await drop()
+      }
+    } finally {
+      await f.cleanup()
+    }
+  }).tags(['@sqlite'])
+
+  test('listForUsers does not repeat a row that two batches match', async ({ assert }) => {
+    // Case-sensitive users under a case-insensitive membership column.
+    const f = await membershipFixture({ keyType: 'string' })
+    try {
+      const { memberships, drop } = await caseInsensitiveMemberships(f, ['ALEX'])
+      try {
+        const users = [
+          'ALEX',
+          ...Array.from({ length: 999 }, (_, index) => `user_${index}`),
+          'alex',
+        ]
+        for (const id of users) await f.db.table(f.names.users).insert({ id, name: id })
+        const { result, queries } = await countQueries(f, () => memberships.listForUsers(users))
+        assert.equal(queries, 4)
+        assert.lengthOf(result.get('ALEX')!, 1)
+      } finally {
+        await drop()
+      }
+    } finally {
+      await f.cleanup()
+    }
+  }).tags(['@sqlite'])
+
+  test('listForUsers reads an uncommitted user and membership by another spelling', async ({
+    assert,
+  }) => {
+    const f = await membershipFixture({ keyType: 'string', caseInsensitiveKeys: true })
+    try {
+      const scope = await f.createScope()
+      const spelled = f.caseInsensitiveKeys ? 'NEW_USER' : 'new_user'
+      await assert.rejects(
+        () =>
+          f.runner.transaction(f.db, async (trx) => {
+            await trx.table(f.names.users).insert({ id: 'new_user', name: 'new' })
+            await f.memberships.createFirstMember({ scopeId: scope, userId: 'new_user', trx })
+            const lists = await f.memberships.listForUsers([spelled], { trx })
+            assert.deepEqual(
+              lists.get(spelled)!.map((m) => [m.scopeId, m.userId]),
+              [[scope, 'new_user']]
+            )
+            throw new Error('rollback')
+          }),
+        /rollback/
+      )
+      assert.deepEqual([...(await f.memberships.listForUsers([spelled]))], [[spelled, []]])
+    } finally {
+      await f.cleanup()
+    }
+  })
+
   test('string keys are locked, stored and compared by the spelling the parent row holds', async ({
     assert,
   }) => {

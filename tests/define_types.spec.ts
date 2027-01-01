@@ -1,5 +1,6 @@
 import { test } from '@japa/runner'
 import { AccessControl, defineAccessControl, defineConfig } from '../index.ts'
+import type { ListForUsersOptions } from '../index.ts'
 import type { DoctorInput } from '../src/doctor_types.ts'
 import type {
   AccessControlConfig,
@@ -138,6 +139,8 @@ test('infers permission keys, roles and membership types', ({ expectTypeOf }) =>
 
     // @ts-expect-error grant requires the application's transaction
     void config.memberships.grant({ scopeId: 1, userId: 2, role: 'editor' })
+    // @ts-expect-error listForUsers lists active or all memberships
+    void config.memberships.listForUsers([2], { status: 'suspended' })
     // @ts-expect-error listScopesForUser narrows role to configured roles
     void config.memberships.listScopesForUser({ userId: 2, role: 'ceo' })
     // @ts-expect-error listScopesForUser narrows permission to configured permission keys
@@ -148,6 +151,7 @@ test('infers permission keys, roles and membership types', ({ expectTypeOf }) =>
       permission: 'project:write',
     })
   })
+  expectTypeOf<ListForUsersOptions['status']>().toEqualTypeOf<'active' | 'all' | undefined>()
   type Active = NonNullable<Awaited<ReturnType<typeof config.memberships.findActive>>>
   expectTypeOf<Active['role']>().toEqualTypeOf<Role>()
   expectTypeOf<Active['status']>().toEqualTypeOf<'active'>()

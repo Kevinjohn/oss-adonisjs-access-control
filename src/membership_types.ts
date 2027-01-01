@@ -60,6 +60,13 @@ export interface ListForScopeInput {
   /** Optional: a transaction started and held as `Trx` describes, or the package runs one. */
   trx?: Trx
 }
+/** Options of `listForUsers`: a status filter and a transaction. */
+export interface ListForUsersOptions {
+  /** Defaults to `'all'`, which includes suspended memberships; `'active'` leaves them out. */
+  status?: 'active' | 'all'
+  /** Optional: a transaction to read through. */
+  trx?: Trx
+}
 /** Input of `listScopesForUser`: the user and optional status, role and permission filters. */
 export interface ListScopesForUserInput<
   Role extends string = string,
