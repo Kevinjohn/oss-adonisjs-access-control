@@ -470,6 +470,7 @@ re-read through the write transaction **[review]**):
 - `memberships.find(userId, scopeId, trx?)`
 - `memberships.listForUser(userId)`: the user's scopes and roles.
 - `memberships.listForUsers(userIds, { status?, trx? })`: the same for several users, by user ID.
+  Like `listForUser`, it takes no actor; the application authorizes the read.
 - `memberships.listForScope(actor, scopeId, page)`: requires `members:list`.
 - `memberships.add({ actor, scopeId, userId, role, trx? })`
 - `memberships.changeRole({ actor, scopeId, userId, role, trx? })`

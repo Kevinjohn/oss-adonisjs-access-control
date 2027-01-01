@@ -962,6 +962,8 @@ test.group('memberships: ordinary operations (spec 5.2)', (group) => {
       editorMemberships.map((m) => m.scopeId),
       [other, scope]
     )
+    const listed = await f.memberships.listForUsers([editor])
+    assert.deepEqual(listed.get(editor), editorMemberships)
   }).tags(['@sqlite'])
 
   test('listForScope pages past a SQLite created_at with more than millisecond digits', async ({
