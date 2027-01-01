@@ -85,8 +85,12 @@ function allow(result: RuleResult): void {
   if (!result.allowed) throw new errors[result.code]()
 }
 
-/** Users per `listForUsers` query, below every engine's limit on bound parameters. */
-const userBatchSize = 1000
+/** Splits keys for `listForUsers` queries, below every engine's limit on bound parameters. */
+function splitIntoBatches(keys: UserKey[], size = 1000): UserKey[][] {
+  return Array.from({ length: Math.ceil(keys.length / size) }, (_, index) =>
+    keys.slice(index * size, (index + 1) * size)
+  )
+}
 
 const membershipsChangedMessage =
   'access-control: memberships changed while their scopes were locked; retry'
@@ -242,42 +246,6 @@ export class MembershipService<Role extends string = string, Permission extends 
     return rows.map((row) => this.#toMembership(row))
   }
 
-  /**
-   * Adds each user's memberships to `lists`, as `#readAll` returns them for the stored key. A
-   * string key can match a user stored in another spelling, and only the database knows its
-   * collation, so keys without a user of exactly that spelling are read one by one.
-   */
-  async #readAllForUsers(
-    client: QueryClientContract,
-    userIds: UserKey[],
-    lists: Map<UserKey, Membership[]>
-  ): Promise<void> {
-    let exact = new Set(userIds)
-    if (this.#access.config.users.keyType === 'string') {
-      const users = await client.from(this.#usersTable).select('id').whereIn('id', userIds)
-      const stored = new Set<UserKey>(users.map((user) => String(user.id)))
-      exact = new Set(userIds.filter((userId) => stored.has(userId)))
-    }
-    for (const userId of userIds)
-      lists.set(
-        userId,
-        exact.has(userId)
-          ? []
-          : await this.#readAll(client, await this.#resolveStoredUserId(client, userId))
-      )
-    const rows = (await this.#orderedMembershipsQuery(client).whereIn('user_id', [
-      ...exact,
-    ])) as Row[]
-    for (const row of rows) {
-      const membership = this.#toMembership(row)
-      // A historical row may spell its user differently from the user row it belongs to.
-      const userId = exact.has(membership.userId)
-        ? membership.userId
-        : await this.#resolveStoredUserId(client, membership.userId)
-      lists.get(userId)?.push(membership)
-    }
-  }
-
   /** The user's memberships under the package's locks, read current (see `currentRead`). */
   async #readAllCurrent(trx: Trx, userId: UserKey): Promise<Membership[]> {
     const rows = (await currentRead(trx, this.#userMembershipsQuery(trx, userId))) as Row[]
@@ -369,6 +337,27 @@ export class MembershipService<Role extends string = string, Permission extends 
       this.#access.config.users.keyType,
       userId
     )
+  }
+
+  /**
+   * Maps each user key, and each stored spelling found, to the stored spelling. Only the database
+   * knows its collation, so a string key without a user of exactly that spelling is resolved on
+   * its own.
+   */
+  async #resolveStoredUserIds(
+    client: QueryClientContract,
+    userIds: UserKey[]
+  ): Promise<Map<UserKey, UserKey>> {
+    if (this.#access.config.users.keyType !== 'string')
+      return new Map(userIds.map((userId) => [userId, userId]))
+    const resolved = new Map<UserKey, UserKey>()
+    for (const batch of splitIntoBatches(userIds))
+      for (const user of await client.from(this.#usersTable).select('id').whereIn('id', batch))
+        resolved.set(String(user.id), String(user.id))
+    for (const userId of userIds)
+      if (!resolved.has(userId))
+        resolved.set(userId, await this.#resolveStoredUserId(client, userId))
+    return resolved
   }
 
   #resolveStoredScopeId(client: QueryClientContract, scopeId: ScopeKey): Promise<ScopeKey> {
@@ -546,7 +535,7 @@ export class MembershipService<Role extends string = string, Permission extends 
    * The memberships of several users, by the IDs as passed. Every requested ID is in the map, with
    * an empty array for a user without matching memberships; each list is ordered by
    * `created_at, id`. A plain read without locks: one query per 1000 users and none for an empty
-   * list. String keys add a read of the stored users, as in `listForUser`.
+   * list. String keys are resolved to their stored spelling first, as in `listForUser`.
    *
    * `status` defaults to `'all'`, which includes suspended memberships, as `listForUser` does.
    * `'active'` leaves them out, so a user whose only memberships are suspended has an empty array,
@@ -569,20 +558,27 @@ export class MembershipService<Role extends string = string, Permission extends 
       throw new E_ACCESS_CONTROL_INVALID_INPUT('access-control: status must be active or all')
     const requested = new Map(userIds.map((userId) => [userId, this.#requireUserKey(userId)]))
     const client = this.#resolveQueryClient(options.trx)
-    const normalizedUsers = [...new Set(requested.values())]
+    const stored = await this.#resolveStoredUserIds(client, [...new Set(requested.values())])
     const lists = new Map<UserKey, Membership[]>()
-    for (let start = 0; start < normalizedUsers.length; start += userBatchSize)
-      await this.#readAllForUsers(
-        client,
-        normalizedUsers.slice(start, start + userBatchSize),
-        lists
-      )
+    for (const batch of splitIntoBatches([...new Set(stored.values())])) {
+      // Lists of this batch only, so a row that two batches match is not added twice.
+      const found = new Map<UserKey, Membership[]>(batch.map((userId) => [userId, []]))
+      const rows = (await this.#orderedMembershipsQuery(client).whereIn('user_id', batch)) as Row[]
+      for (const row of rows) {
+        const membership = this.#toMembership(row)
+        const { userId } = membership
+        // A historical row may spell its user differently from the user row it belongs to.
+        if (!stored.has(userId)) stored.set(userId, await this.#resolveStoredUserId(client, userId))
+        found.get(stored.get(userId)!)?.push(membership)
+      }
+      for (const [userId, list] of found) lists.set(userId, list)
+    }
     const result = new Map<UserKey, Membership[]>()
     for (const [userId, normalizedUser] of requested)
       result.set(
         userId,
         lists
-          .get(normalizedUser)!
+          .get(stored.get(normalizedUser)!)!
           .filter((membership) => status === 'all' || membership.status === status)
       )
     return result

@@ -50,15 +50,18 @@ considerations apply to both reads.
 example to filter a page of accounts. It returns a `Map` keyed by the IDs as you passed them. Every
 requested ID is present, with an empty array for a user without matching memberships. Each list
 matches `listForUser`, in the same order. It runs one query per 1000 users and none for an empty
-list. String keys also need a read of the stored users, and two more for each ID without a
-user of exactly that spelling. A status other than `'active'` or `'all'` is
+list. String keys add one read of the stored users per 1000 IDs, and one for each spelling, in the
+IDs or in historical rows, that no user has exactly. A status other than `'active'` or `'all'` is
 `E_ACCESS_CONTROL_INVALID_INPUT`.
 
 `status` defaults to `'all'`, which includes suspended memberships. With `'active'`, a user whose
 only memberships are suspended has an empty array, like a user without any. Use `'all'` to check
-whether an account belongs only to another scope:
+whether an account belongs only to another scope. Compare with the `scopeId` of a stored
+membership, such as the one the scope middleware sets: a route parameter can be `'42'` where the
+membership has `42`.
 
 ```ts
+const { scopeId } = ctx.membership!
 const membershipsByUser = await accessControl.memberships.listForUsers(userIds)
 const visibleIds = userIds.filter((userId) => {
   const memberships = membershipsByUser.get(userId)!

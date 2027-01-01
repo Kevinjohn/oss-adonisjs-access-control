@@ -1,5 +1,6 @@
 import { test } from '@japa/runner'
 import { AccessControl, defineAccessControl, defineConfig } from '../index.ts'
+import type { ListForUsersOptions } from '../index.ts'
 import type { DoctorInput } from '../src/doctor_types.ts'
 import type {
   AccessControlConfig,
@@ -148,6 +149,7 @@ test('infers permission keys, roles and membership types', ({ expectTypeOf }) =>
       permission: 'project:write',
     })
   })
+  expectTypeOf<ListForUsersOptions['status']>().toEqualTypeOf<'active' | 'all' | undefined>()
   type Active = NonNullable<Awaited<ReturnType<typeof config.memberships.findActive>>>
   expectTypeOf<Active['role']>().toEqualTypeOf<Role>()
   expectTypeOf<Active['status']>().toEqualTypeOf<'active'>()

@@ -602,13 +602,27 @@ test.group('memberships: ordinary operations (spec 5.2)', (group) => {
       userId: viewer,
       status: 'suspended',
     })
-    const statuses = async (options?: { status?: 'active' | 'all' }) => {
+    // The editor is active in one scope and suspended in another.
+    const other = await f.createScope()
+    await f.memberships.createFirstMember({ scopeId: other, userId: owner })
+    const inOther = { actor: actor(owner), scopeId: other, userId: editor }
+    await f.memberships.add({ ...inOther, role: 'viewer' })
+    await f.memberships.setStatus({ ...inOther, status: 'suspended' })
+    const read = async (options?: { status?: 'active' | 'all' }) => {
       const lists = await f.memberships.listForUsers([viewer, editor, outsider], options)
-      return [...lists.values()].map((list) => list.map((m) => m.status))
+      return [...lists.values()].map((list) => list.map((m) => [m.scopeId, m.status]))
     }
-    assert.deepEqual(await statuses(), [['suspended'], ['active'], []])
-    assert.deepEqual(await statuses({ status: 'all' }), [['suspended'], ['active'], []])
-    assert.deepEqual(await statuses({ status: 'active' }), [[], ['active'], []])
+    const all = [
+      [[scope, 'suspended']],
+      [
+        [scope, 'active'],
+        [other, 'suspended'],
+      ],
+      [],
+    ]
+    assert.deepEqual(await read(), all)
+    assert.deepEqual(await read({ status: 'all' }), all)
+    assert.deepEqual(await read({ status: 'active' }), [[], [[scope, 'active']], []])
   })
 
   test('listForUsers refuses an invalid user ID or status', async ({ assert }) => {
@@ -643,10 +657,12 @@ test.group('memberships: ordinary operations (spec 5.2)', (group) => {
     const page = await count([owner, admin, editor, viewer, outsider])
     assert.deepEqual([page.lists.size, page.queries], [5, 1])
     const absent = Array.from({ length: 1000 }, (_, index) => 1_000_000 + index)
-    const large = await count([owner, ...absent, viewer])
-    assert.deepEqual([large.lists.size, large.queries], [1002, 2])
-    assert.lengthOf(large.lists.get(owner)!, 1)
-    assert.lengthOf(large.lists.get(viewer)!, 1)
+    const full = await count([...absent.slice(1), viewer])
+    assert.deepEqual([full.lists.size, full.queries], [1000, 1])
+    const over = await count([owner, ...absent.slice(1), viewer])
+    assert.deepEqual([over.lists.size, over.queries], [1001, 2])
+    assert.lengthOf(over.lists.get(owner)!, 1)
+    assert.lengthOf(over.lists.get(viewer)!, 1)
   })
 
   test('listForUsers reads uncommitted rows through the supplied transaction', async ({
