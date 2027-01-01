@@ -8,6 +8,10 @@
   users at once. It returns a `Map` with an entry for every requested ID. The default `status: 'all'`
   includes suspended memberships; `'active'` leaves them out.
 
+### Fixed
+
+- Send the errors body as JSON when the application set another response type first.
+
 ## 0.11.3 - 2026-12-31
 
 - Require Account Kit 0.18.3 exactly and test with Account Admission 0.12.2.
