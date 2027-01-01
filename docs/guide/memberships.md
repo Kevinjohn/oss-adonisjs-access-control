@@ -46,6 +46,28 @@ configured role type. It returns `null` for an absent or suspended membership an
 `getMembership` instead to inspect historical roles. The same caller authorization and transaction
 considerations apply to both reads.
 
+`listForUsers(userIds, { status?, trx? })` reads the memberships of several users at once, for
+example to filter a page of accounts. It returns a `Map` keyed by the IDs as you passed them. Every
+requested ID is present, with an empty array for a user without matching memberships. Each list
+matches `listForUser`, in the same order. It runs one query per 1000 users and none for an empty
+list. String keys also need a read of the stored users, and two more for each ID without a
+user of exactly that spelling. A status other than `'active'` or `'all'` is
+`E_ACCESS_CONTROL_INVALID_INPUT`.
+
+`status` defaults to `'all'`, which includes suspended memberships. With `'active'`, a user whose
+only memberships are suspended has an empty array, like a user without any. Use `'all'` to check
+whether an account belongs only to another scope:
+
+```ts
+const membershipsByUser = await accessControl.memberships.listForUsers(userIds)
+const visibleIds = userIds.filter((userId) => {
+  const memberships = membershipsByUser.get(userId)!
+  return memberships.length === 0 || memberships.some((m) => m.scopeId === scopeId)
+})
+```
+
+The caller must authorise this read too: it accepts any user IDs.
+
 Rows with a null or non-string role, an unsupported status, or a missing or unreadable
 `created_at` or `updated_at` fail
 with `errors.E_ACCESS_CONTROL_INVALID_CONFIG` (500). This diagnostic also applies

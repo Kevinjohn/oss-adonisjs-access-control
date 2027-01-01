@@ -4,7 +4,7 @@ As a signed-in account holder, I want to see my memberships so that I can choose
 
 **Status:** Current as a service read; the application supplies the route and page.
 **Access:** Host must derive `userId` from the authenticated effective account. Both reads accept a user ID. The host checks that it belongs to the caller.
-**Entry:** Host account/team switcher calls `memberships.listForUser(userId, trx?)` for full records or `memberships.listScopesForUser(input)` for scope IDs.
+**Entry:** Host account/team switcher calls `memberships.listForUser(userId, trx?)` for full records or `memberships.listScopesForUser(input)` for scope IDs. An account list that the host has authorized calls `memberships.listForUsers(userIds, options?)` for several users.
 **Documentation:** [Membership operations](../docs/guide/memberships.md)
 **Source:** [MembershipService list queries](../src/memberships.ts)
 **Coverage:** [`tests/memberships.spec.ts`](../tests/memberships.spec.ts)
@@ -13,6 +13,7 @@ As a signed-in account holder, I want to see my memberships so that I can choose
 
 - The returned memberships include scope ID, user ID, role, status and timestamps for that user, including suspended memberships, ordered by creation instant then `id`. SQLite compares `created_at` using its normalized instant.
 - `MembershipService.listScopesForUser({ userId, status?, role?, permission?, trx? })` returns unique matching scope IDs sorted in ascending `String(key)` code-unit order. Choose `active` (default), `suspended` or `all`. Optional role and permission filters must both match when supplied. Historical roles cannot match a permission. An unknown role raises `E_ACCESS_CONTROL_UNKNOWN_ROLE`. An invalid status, non-string role or unknown permission raises `E_ACCESS_CONTROL_INVALID_INPUT`.
+- `MembershipService.listForUsers(userIds, { status?, trx? })` returns a `Map` with an entry for every requested ID, keyed as passed, and an empty array for a user without matching memberships. Each list matches `listForUser`. `status` is `all` (default, including suspended memberships) or `active`. A host checking whether an account belongs only to another scope uses `all`, because `active` makes a suspended-only member look unassigned. An invalid ID or status raises `E_ACCESS_CONTROL_INVALID_INPUT`, and an empty list runs no query.
 - Host uses the effective authenticated account ID, not a user ID supplied by an untrusted client.
 - These list reads do not authorize scope access; the destination route still runs account middleware, scope middleware and Bouncer.
 
@@ -46,4 +47,4 @@ flowchart TD
     D --> E
 ```
 
-**Code references:** [listForUser and listScopesForUser](../src/memberships.ts), [filters](../src/membership_types.ts), [scope middleware](../src/middleware/main.ts)
+**Code references:** [listForUser, listForUsers and listScopesForUser](../src/memberships.ts), [filters](../src/membership_types.ts), [scope middleware](../src/middleware/main.ts)

@@ -561,6 +561,118 @@ test.group('memberships: ordinary operations (spec 5.2)', (group) => {
     assert.equal(await codeOf(f.memberships.find(scope, 'x')), 'E_ACCESS_CONTROL_INVALID_INPUT')
   })
 
+  test('listForUsers returns what listForUser returns for each requested ID', async ({
+    assert,
+  }) => {
+    const other = await f.createScope()
+    await f.memberships.createFirstMember({ scopeId: other, userId: viewer })
+    await f.memberships.add({ actor: actor(viewer), scopeId: other, userId: owner, role: 'admin' })
+    // The later row is the older membership, so the order comes from created_at.
+    await f.db
+      .from(f.names.memberships)
+      .where({ scope_id: other, user_id: viewer })
+      .update({ created_at: '2020-01-01 00:00:00' })
+    const users = [viewer, outsider, owner, editor]
+    const lists = await f.memberships.listForUsers(users)
+    assert.deepEqual([...lists.keys()], users)
+    for (const userId of users)
+      assert.deepEqual(lists.get(userId), await f.memberships.listForUser(userId))
+    assert.deepEqual(
+      lists.get(viewer)!.map((m) => [m.scopeId, m.role]),
+      [
+        [other, 'owner'],
+        [scope, 'viewer'],
+      ]
+    )
+    assert.deepEqual(lists.get(outsider), [])
+
+    // Repeated IDs share an entry; another accepted spelling keeps its own.
+    const spelled = await f.memberships.listForUsers([viewer, String(viewer), viewer])
+    assert.deepEqual([...spelled.keys()], [viewer, String(viewer)])
+    assert.lengthOf(spelled.get(viewer)!, 2)
+    assert.deepEqual(spelled.get(String(viewer)), spelled.get(viewer))
+  })
+
+  test('listForUsers includes suspended memberships unless status is active', async ({
+    assert,
+  }) => {
+    await f.memberships.setStatus({
+      actor: actor(owner),
+      scopeId: scope,
+      userId: viewer,
+      status: 'suspended',
+    })
+    const statuses = async (options?: { status?: 'active' | 'all' }) => {
+      const lists = await f.memberships.listForUsers([viewer, editor, outsider], options)
+      return [...lists.values()].map((list) => list.map((m) => m.status))
+    }
+    assert.deepEqual(await statuses(), [['suspended'], ['active'], []])
+    assert.deepEqual(await statuses({ status: 'all' }), [['suspended'], ['active'], []])
+    assert.deepEqual(await statuses({ status: 'active' }), [[], ['active'], []])
+  })
+
+  test('listForUsers refuses an invalid user ID or status', async ({ assert }) => {
+    for (const userId of ['x', 0, -1, 1.5, null])
+      assert.equal(
+        await codeOf(f.memberships.listForUsers([viewer, userId as never])),
+        'E_ACCESS_CONTROL_INVALID_INPUT'
+      )
+    for (const status of ['suspended', 'deleted', null])
+      assert.equal(
+        await codeOf(f.memberships.listForUsers([], { status: status as never })),
+        'E_ACCESS_CONTROL_INVALID_INPUT'
+      )
+  })
+
+  test('listForUsers runs one query per 1000 users and none for an empty list', async ({
+    assert,
+  }) => {
+    const client = f.db.connection().getReadClient()
+    const count = async (userIds: Array<number | string>) => {
+      let queries = 0
+      const capture = () => void queries++
+      client.on('query', capture)
+      try {
+        return { lists: await f.memberships.listForUsers(userIds), queries }
+      } finally {
+        client.off('query', capture)
+      }
+    }
+    const empty = await count([])
+    assert.deepEqual([empty.lists.size, empty.queries], [0, 0])
+    const page = await count([owner, admin, editor, viewer, outsider])
+    assert.deepEqual([page.lists.size, page.queries], [5, 1])
+    const absent = Array.from({ length: 1000 }, (_, index) => 1_000_000 + index)
+    const large = await count([owner, ...absent, viewer])
+    assert.deepEqual([large.lists.size, large.queries], [1002, 2])
+    assert.lengthOf(large.lists.get(owner)!, 1)
+    assert.lengthOf(large.lists.get(viewer)!, 1)
+  })
+
+  test('listForUsers reads uncommitted rows through the supplied transaction', async ({
+    assert,
+  }) => {
+    await assert.rejects(
+      () =>
+        f.runner.transaction(f.db, async (trx) => {
+          await f.memberships.add({
+            actor: actor(owner),
+            scopeId: scope,
+            userId: outsider,
+            role: 'editor',
+            trx,
+          })
+          const lists = await f.memberships.listForUsers([outsider], { trx })
+          assert.deepEqual(lists.get(outsider), await f.memberships.listForUser(outsider, trx))
+          assert.lengthOf(lists.get(outsider)!, 1)
+          throw new Error('rollback')
+        }),
+      /rollback/
+    )
+    const committed = await f.memberships.listForUsers([outsider])
+    assert.deepEqual(committed.get(outsider), [])
+  })
+
   test('listScopesForUser filters by status, role and permission in ascending String(key) order', async ({
     assert,
   }) => {
